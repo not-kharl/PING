@@ -1,108 +1,120 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Chip, FadeIn, ProgressBar, ScreenTitle, styleFor } from '../../components/ui';
 import { quizzes } from '../../data/quizzes';
 import { useProgress } from '../../lib/progress';
-import { colors, themedStyles, useTheme } from '../../theme';
+import { useTheme } from '../../theme';
 
 export default function QuizzesTab() {
-  const { dark } = useTheme();
+  useTheme();
+  const insets = useSafeAreaInsets();
   const { data, ready, isUnlocked } = useProgress();
   const [note, setNote] = useState('');
 
+  const passed = quizzes.filter((q) => data[`quiz${q.id}`]).length;
+  const scores = quizzes.map((q) => data.scores?.[q.id]).filter(Boolean);
+  const avg = scores.length
+    ? Math.round(scores.reduce((n, s) => n + (s.score / s.total) * 100, 0) / scores.length)
+    : null;
+
   return (
-    <FlatList
-      style={styles.list}
-      contentContainerStyle={{ padding: 16 }}
-      data={quizzes}
-      keyExtractor={(q) => q.id}
-      ListHeaderComponent={
-        <View style={{ marginBottom: 12 }}>
-          <Text style={styles.heading}>Quizzes</Text>
-          <Text style={styles.sub}>
-            Each quiz unlocks after you view its module.
-          </Text>
-          {!!note && <Text style={styles.note}>{note}</Text>}
+    <ScrollView
+      className="flex-1 bg-page dark:bg-page-dk"
+      contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: 32, paddingHorizontal: 16 }}
+      showsVerticalScrollIndicator={false}
+    >
+      <FadeIn>
+        <ScreenTitle eyebrow="Test yourself" title="Quizzes" subtitle="Each quiz unlocks after you read its module." />
+        <View className="mb-5 flex-row gap-3">
+          <View className="flex-1 rounded-2xl border border-line bg-card p-4 dark:border-line-dk dark:bg-card-dk">
+            <Text className="text-[26px] font-extrabold text-orange">
+              {passed}/{quizzes.length}
+            </Text>
+            <Text className="text-xs text-muted">Quizzes passed</Text>
+          </View>
+          <View className="flex-1 rounded-2xl border border-line bg-card p-4 dark:border-line-dk dark:bg-card-dk">
+            <Text className="text-[26px] font-extrabold text-orange">{avg === null ? '--' : `${avg}%`}</Text>
+            <Text className="text-xs text-muted">Average score</Text>
+          </View>
         </View>
-      }
-      renderItem={({ item }) => {
+      </FadeIn>
+
+      {!!note && (
+        <View className="mb-3 flex-row items-center gap-2 rounded-2xl bg-red-500/10 p-3">
+          <Ionicons name="lock-closed" size={16} color="#ef4444" />
+          <Text className="flex-1 text-[13px] text-danger dark:text-danger-dk">{note}</Text>
+        </View>
+      )}
+
+      {quizzes.map((item, i) => {
         const open = ready && isUnlocked(item.id);
-        const done = data[`quiz${item.id}`];
-        const best = data.scores[item.id];
+        const done = !!data[`quiz${item.id}`];
+        const best = data.scores?.[item.id];
+        const pct = best ? Math.round((best.score / best.total) * 100) : 0;
+        const s = styleFor(item.lessonId);
+        const title = item.title.replace(/^Quiz \d+\s*-\s*/, '');
         return (
-          <Pressable
-            style={({ pressed }) => [styles.card, pressed && { opacity: 0.75 }]}
-            onPress={() => {
-              if (!open) {
-                setNote(
-                  `Quiz ${item.id} is locked. Open Module ${item.lessonId} in the Modules tab first.`
-                );
-                return;
-              }
-              setNote('');
-              router.push({ pathname: '/quiz/[id]', params: { id: item.id } });
-            }}
-          >
-            <View style={[styles.iconBox, !open && { backgroundColor: colors.muted }]}>
-              <Ionicons
-                name={!open ? 'lock-closed' : done ? 'checkmark' : 'help'}
-                size={22}
-                color={colors.white}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.title}>{item.title}</Text>
-              <Text style={styles.subtitle}>{item.subtitle}</Text>
-              <Text style={[styles.status, done && { color: dark ? '#4cc27f' : '#2e9b57' }]}>
-                {!open
-                  ? `Locked - view Module ${item.lessonId} first`
-                  : done
-                  ? `Completed${best ? ` - best ${best.score}/${best.total}` : ''}`
-                  : best
-                  ? `Best so far ${best.score}/${best.total}`
-                  : 'Ready to start'}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color={colors.muted} />
-          </Pressable>
+          <FadeIn key={item.id} delay={100 + i * 70}>
+            <Pressable
+              onPress={() => {
+                if (!open) {
+                  setNote(`Quiz ${item.id} is locked. Open Module ${item.lessonId} in the Modules tab first.`);
+                  return;
+                }
+                setNote('');
+                router.push({ pathname: '/quiz/[id]', params: { id: item.id } });
+              }}
+              className={`mb-3 rounded-3xl border border-line bg-card p-4 active:scale-[0.98] dark:border-line-dk dark:bg-card-dk ${
+                open ? '' : 'opacity-60'
+              }`}
+            >
+              <View className="flex-row items-center gap-4">
+                <View
+                  className="h-14 w-14 items-center justify-center rounded-2xl"
+                  style={{ backgroundColor: open ? `${s.color}22` : '#8a96a322' }}
+                >
+                  <Ionicons
+                    name={!open ? 'lock-closed' : done ? 'checkmark-circle' : 'help-circle'}
+                    size={28}
+                    color={!open ? '#8a96a3' : done ? '#10b981' : s.color}
+                  />
+                </View>
+                <View className="flex-1">
+                  <Text className="text-[11px] font-bold uppercase tracking-[1.5px]" style={{ color: s.color }}>
+                    Quiz {item.id}
+                  </Text>
+                  <Text className="mt-0.5 text-[17px] font-bold text-ink dark:text-ink-dk" numberOfLines={2}>
+                    {title}
+                  </Text>
+                  <Text className="mt-0.5 text-[13px] text-muted" numberOfLines={2}>
+                    {item.subtitle}
+                  </Text>
+                </View>
+              </View>
+
+              <View className="mt-3 flex-row items-center justify-between">
+                <Chip
+                  tone={!open ? 'locked' : done ? 'ok' : 'todo'}
+                  label={!open ? `Read Module ${item.lessonId} first` : done ? 'Passed' : best ? 'Try again' : 'Ready to start'}
+                />
+                {!!best && (
+                  <Text className="text-[13px] font-bold text-ink dark:text-ink-dk">
+                    {best.score}/{best.total}
+                  </Text>
+                )}
+              </View>
+              {!!best && (
+                <View className="mt-2">
+                  <ProgressBar value={pct} color={done ? '#10b981' : s.color} height={6} />
+                </View>
+              )}
+            </Pressable>
+          </FadeIn>
         );
-      }}
-    />
+      })}
+    </ScrollView>
   );
 }
-
-const styles = themedStyles({
-  list: { flex: 1, backgroundColor: colors.bgLight },
-  heading: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.orange,
-    letterSpacing: 2,
-    textTransform: 'uppercase',
-  },
-  sub: { color: colors.muted, fontSize: 14, marginTop: 4 },
-  note: { color: '#c62828', fontSize: 13, marginTop: 10 },
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    backgroundColor: colors.white,
-    padding: 14,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: colors.gray,
-    marginBottom: 12,
-  },
-  iconBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 4,
-    backgroundColor: colors.orange,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: { fontSize: 16, fontWeight: '700', color: colors.text },
-  subtitle: { fontSize: 13, color: colors.muted, marginTop: 2 },
-  status: { fontSize: 12, fontWeight: '600', color: colors.orange, marginTop: 6 },
-});

@@ -1,0 +1,245 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getApp, getApps, initializeApp } from 'firebase/app';
+import {
+  EmailAuthProvider,
+  createUserWithEmailAndPassword,
+  getAuth,
+  getReactNativePersistence,
+  initializeAuth,
+  reauthenticateWithCredential,
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut as fbSignOut,
+  updatePassword,
+} from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
+import { Platform } from 'react-native';
+import { firebaseConfig } from '../../config/firebaseConfig';
+
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+let auth;
+try {
+  auth =
+    Platform.OS === 'web'
+      ? getAuth(app)
+      : initializeAuth(app, { persistence: getReactNativePersistence(AsyncStorage) });
+} catch {
+  auth = getAuth(app); // already initialised (fast refresh)
+}
+const db = getFirestore(app);
+
+const toUser = (id, d) => ({
+  id,
+  firstName: d.firstName ?? '',
+  middleInitial: d.middleInitial ?? '',
+  lastName: d.lastName ?? '',
+  studentNumber: d.studentNumber ?? '',
+  yearLevel: d.yearLevel ?? '',
+  username: d.username,
+  name: d.name,
+  email: d.email ?? '',
+  role: d.role,
+  section: d.section ?? '',
+  active: d.active !== false,
+  createdAt: d.createdAt ?? null,
+});
+
+const friendly = (e) => {
+  const c = e?.code ?? '';
+  if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found'))
+    return 'Wrong username or password.';
+  if (c.includes('email-already-in-use')) return 'That email is already registered.';
+  if (c.includes('invalid-email')) return 'Please enter a valid email address.';
+  if (c.includes('weak-password')) return 'Password must be at least 6 characters.';
+  if (c.includes('network')) return 'No internet connection.';
+  if (c.includes('too-many-requests')) return 'Too many attempts. Try again later.';
+  if (c.includes('requires-recent-login')) return 'Please log in again, then retry.';
+  return e?.message ?? 'Something went wrong.';
+};
+
+async function profileOf(uid) {
+  const snap = await getDoc(doc(db, 'users', uid));
+  return snap.exists() ? toUser(uid, snap.data()) : null;
+}
+
+const cloud = {
+  mode: 'cloud',
+
+  async init() {
+    // wait for Firebase to restore a saved session
+    await auth.authStateReady?.();
+    const cu = auth.currentUser;
+    if (!cu) return { user: null, users: [] };
+    const me = await profileOf(cu.uid).catch(() => null);
+    if (!me || !me.active || (!cu.emailVerified && me.role !== 'admin')) {
+      await fbSignOut(auth);
+      return { user: null, users: [] };
+    }
+    return { user: me, users: me.role === 'admin' ? await this.listUsers() : [me] };
+  },
+
+  async listUsers() {
+    const snap = await getDocs(collection(db, 'users'));
+    return snap.docs.map((d) => toUser(d.id, d.data()));
+  },
+
+  async signIn(username, password) {
+    try {
+      const key = username.trim().toLowerCase();
+      let email = key;
+      if (!key.includes('@')) {
+        const map = await getDoc(doc(db, 'usernames', key));
+        if (!map.exists()) return { error: 'Wrong username or password.' };
+        email = map.data().email;
+      }
+      const cred = await signInWithEmailAndPassword(auth, email, password);
+      const me = await profileOf(cred.user.uid);
+      if (!me) {
+        await fbSignOut(auth);
+        return { error: 'This account no longer exists.' };
+      }
+      if (!me.active) {
+        await fbSignOut(auth);
+        return { error: 'This account has been deactivated. Ask your instructor.' };
+      }
+      // students must confirm their CvSU email first (admins are created by hand)
+      if (!cred.user.emailVerified && me.role !== 'admin') return { pending: true, email: cred.user.email };
+      return { user: me };
+    } catch (e) {
+      return { error: friendly(e) };
+    }
+  },
+
+  async signUp(form) {
+    const uname = form.username.trim().toLowerCase();
+    try {
+      if ((await getDoc(doc(db, 'usernames', uname))).exists())
+        return { error: 'That username is taken.' };
+      const cred = await createUserWithEmailAndPassword(auth, form.email.trim(), form.password);
+      const data = {
+        username: uname,
+        name: form.name.trim(),
+        firstName: form.firstName,
+        middleInitial: form.middleInitial,
+        lastName: form.lastName,
+        studentNumber: form.studentNumber,
+        yearLevel: form.yearLevel,
+        email: form.email.trim(),
+        role: 'student',
+        section: form.section,
+        active: true,
+        createdAt: new Date().toISOString(),
+      };
+      await setDoc(doc(db, 'users', cred.user.uid), data);
+      await setDoc(doc(db, 'usernames', uname), { uid: cred.user.uid, email: form.email.trim() });
+      await sendEmailVerification(cred.user);
+      return { pending: true, email: data.email };
+    } catch (e) {
+      return { error: friendly(e) };
+    }
+  },
+
+  // ---- email verification (Firebase sends a link to the student's email) ----
+  async checkVerified() {
+    const cu = auth.currentUser;
+    if (!cu) return { error: 'Session expired. Please sign in again.' };
+    try {
+      await reload(cu);
+      if (!cu.emailVerified) return { verified: false };
+      const me = await profileOf(cu.uid);
+      return me?.active ? { verified: true, user: me } : { error: 'This account is not available.' };
+    } catch (e) {
+      return { error: friendly(e) };
+    }
+  },
+  async resendVerification() {
+    try {
+      await sendEmailVerification(auth.currentUser);
+      return { message: 'Verification email sent again.' };
+    } catch (e) {
+      return { error: friendly(e) };
+    }
+  },
+  async cancelVerification() {
+    await fbSignOut(auth).catch(() => {});
+  },
+
+  async signOut() {
+    await fbSignOut(auth);
+  },
+
+  async updateUser(id, patch) {
+    const allowed = ['name', 'email', 'section', 'active'];
+    const clean = {};
+    allowed.forEach((k) => patch[k] !== undefined && (clean[k] = patch[k]));
+    await updateDoc(doc(db, 'users', id), clean);
+    return profileOf(id);
+  },
+
+  // Removes the profile and progress. (The sign-in itself can only be
+  // removed from the Firebase console; with no profile the user can't enter.)
+  async deleteUser(id) {
+    const me = await profileOf(id);
+    if (me) await deleteDoc(doc(db, 'usernames', me.username)).catch(() => {});
+    await deleteDoc(doc(db, 'progress', id)).catch(() => {});
+    await deleteDoc(doc(db, 'users', id));
+  },
+
+  async changePassword(id, current, next) {
+    try {
+      const cu = auth.currentUser;
+      await reauthenticateWithCredential(cu, EmailAuthProvider.credential(cu.email, current));
+      await updatePassword(cu, next);
+      return {};
+    } catch (e) {
+      return { error: friendly(e) };
+    }
+  },
+
+  async adminResetPassword(id) {
+    const me = await profileOf(id);
+    if (!me?.email) return { error: 'This user has no email on file.' };
+    try {
+      await sendPasswordResetEmail(auth, me.email);
+      return { message: `Reset link sent to ${me.email}.` };
+    } catch (e) {
+      return { error: friendly(e) };
+    }
+  },
+
+  async recoverPassword(email) {
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      return { message: 'If that email is registered, a reset link has been sent.' };
+    } catch (e) {
+      return { error: friendly(e) };
+    }
+  },
+
+  async loadProgress(id) {
+    const snap = await getDoc(doc(db, 'progress', id));
+    return snap.exists() ? snap.data() : null;
+  },
+  async saveProgress(id, data) {
+    await setDoc(doc(db, 'progress', id), { ...data, updatedAt: new Date().toISOString() });
+  },
+  async loadAllProgress() {
+    const snap = await getDocs(collection(db, 'progress'));
+    const out = {};
+    snap.docs.forEach((d) => (out[d.id] = d.data()));
+    return out;
+  },
+};
+
+export default cloud;

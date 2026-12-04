@@ -1,0 +1,57 @@
+# Ping! - Setup guide
+
+## 1. Run the app (Local mode - no setup)
+```
+npm install
+npx expo start
+```
+Default admin: `admin` / `admin123`. **Log in, open Profile > Edit profile > Change password and change it right away.**
+
+## 2. Turn on Cloud mode (Firebase) - shared users, progress and admin analytics
+1. https://console.firebase.google.com > **Add project**.
+2. **Project settings > Your apps > Web (</>)** > register app > copy the `firebaseConfig` object.
+3. Paste it in `src/config/firebaseConfig.js` (replace `null`).
+4. **Build > Authentication > Sign-in method** > enable **Email/Password**.
+5. **Build > Firestore Database** > Create database > **Rules** tab > paste the contents of `firestore.rules` > Publish.
+6. In the project folder run: `npx expo install firebase`
+7. Restart: `npx expo start -c`
+
+### Make your first admin (one time)
+1. Firebase console > Authentication > **Add user** (email + password). Copy the **User UID**.
+2. Firestore > start collection **users** > Document ID = that UID, fields:
+   `username` (string, e.g. admin), `name` (string), `email` (string), `role` = `admin`, `active` = true, `section` = "" , `createdAt` (string).
+3. Firestore > collection **usernames** > Document ID = `admin`, fields: `uid` (the UID), `email` (the same email).
+4. Log in to the app with username `admin` and your password.
+
+Students then sign up inside the app (they need an email). Admins can deactivate, assign a section,
+email a password-reset link, delete profiles, and view analytics.
+
+## Notes
+- Deleting a user removes their profile and progress. Their login entry can only be removed in the Firebase console.
+- Lessons and quizzes still live in `src/data/lessons.js` and `quizzes.js`.
+
+## 3. NativeWind (Tailwind) setup
+```
+npm install nativewind@^4 
+npm install -D tailwindcss@^3.4.17
+npx expo start -c
+```
+- Config files: `babel.config.js`, `metro.config.js`, `tailwind.config.js`, `global.css`, `nativewind-env.d.ts`.
+- Colors are defined in `tailwind.config.js` (same palette as `src/theme.js`). Dark mode uses the `dark:` prefix and follows the in-app toggle.
+- Already converted: `login.jsx`, `ProfileEditor.jsx`, `packets.jsx`. The other screens still use `themedStyles`; both styles work at the same time.
+- If install shows a version/peer-dependency error, copy the error and send it so it can be fixed.
+
+## 4. Login / Register screens (gradient design)
+Run once: `npx expo install expo-linear-gradient`
+- Login accepts **username or email**. Register asks for first name, M.I., last name, student number, username, email, year level, section, password (8+ chars with uppercase, lowercase, number) and confirm password.
+- "Remember me" keeps the student signed in the next time the app opens.
+- Brand colors for these screens are `BRAND` and `GRAD` at the top of `src/app/login.jsx`.
+
+## 5. CvSU email + verification
+- Students must register with a `@cvsu.edu.ph` email (checked in `src/lib/auth.jsx`, `CVSU_EMAIL`).
+- Cloud mode (Firebase): after sign up, Firebase emails a verification link. The app shows a "Verify your email" screen and continues automatically once the link is opened. Students cannot log in until verified. Admins (created in the console) are not blocked.
+- Firebase console > Authentication > Templates: you can edit the verification email text there.
+- Local mode cannot send emails, so accounts are created without verification.
+
+## 6. Network Lab (Playground tab)
+`src/components/PacketLab.jsx` - Packet Tracer-style workspace: device bar (PC / Switch / Router), Select, Cable, Ping, Delete tools, Config + CLI panel per device, animated packet on ping, and an Example button.

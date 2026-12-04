@@ -1,13 +1,12 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 import { lessons } from '../data/lessons';
 import { useAuth } from '../lib/auth';
+import backend from '../lib/backend';
 import { colors, themedStyles, useTheme } from '../theme';
 
 const GREEN = '#2e9b57';
-const PREFIX = 'ping.progress.v2.';
 
 function timeAgo(iso) {
   if (!iso) return 'Before tracking';
@@ -64,19 +63,11 @@ export default function AdminTracker() {
       let alive = true;
       (async () => {
         const ids = idKey ? idKey.split(',') : [];
-        const map = {};
+        let map = {};
         try {
-          const pairs = await AsyncStorage.multiGet(ids.map((id) => PREFIX + id));
-          pairs.forEach(([key, raw]) => {
-            const id = key.slice(PREFIX.length);
-            try {
-              map[id] = raw ? JSON.parse(raw) : null;
-            } catch {
-              map[id] = null;
-            }
-          });
+          map = await backend.loadAllProgress(ids);
         } catch {
-          // storage unavailable: show everyone as not started
+          // storage or network unavailable: show everyone as not started
         }
         if (alive) setProgress(map);
       })();

@@ -1,24 +1,5 @@
-import { ScrollView, View } from 'react-native';
-import NetworkBuilder from '../../components/NetworkBuilder';
-import { colors, themedStyles, useTheme } from '../../theme';
+import PacketLab from '../../components/PacketLab';
 
 export default function PlaygroundScreen() {
-  useTheme();
-  return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.inner}>
-        <NetworkBuilder />
-      </View>
-    </ScrollView>
-  );
+  return <PacketLab />;
 }
-
-const styles = themedStyles({
-  screen: { flex: 1, backgroundColor: colors.bgLight },
-  content: { padding: 16, alignItems: 'center' },
-  inner: { width: '100%', maxWidth: 1600 },
-});

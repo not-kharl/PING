@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   createContext,
   useCallback,
@@ -8,6 +7,7 @@ import {
   useState,
 } from 'react';
 import { useAuth } from './auth';
+import backend from './backend';
 
 // 5 modules: each has a lesson and a quiz, worth 10% each
 const KEYS = [
@@ -20,6 +20,7 @@ const KEYS = [
 const EMPTY = {
   ...Object.fromEntries(KEYS.map((k) => [k, false])),
   scores: {},
+  missed: {},
 };
 
 const ProgressContext = createContext(null);
@@ -37,7 +38,6 @@ export function ProgressProvider({ children }) {
   const [ready, setReady] = useState(false);
   const ref = useRef(EMPTY);
   const readyRef = useRef(false);
-  const storageKey = `ping.progress.v2.${userId}`;
 
   useEffect(() => {
     let cancelled = false;
@@ -49,8 +49,8 @@ export function ProgressProvider({ children }) {
     (async () => {
       let loaded = EMPTY;
       try {
-        const raw = await AsyncStorage.getItem(storageKey);
-        if (raw) loaded = { ...EMPTY, ...JSON.parse(raw) };
+        const saved = await backend.loadProgress(userId);
+        if (saved) loaded = { ...EMPTY, ...saved };
       } catch {
         // storage unavailable: start from zero
       }
@@ -69,8 +69,7 @@ export function ProgressProvider({ children }) {
     (next) => {
       ref.current = next;
       setData(next);
-      if (userId)
-        AsyncStorage.setItem(storageKey, JSON.stringify(next)).catch(() => {});
+      if (userId) backend.saveProgress(userId, next).catch(() => {});
     },
     [userId]
   );
@@ -86,13 +85,18 @@ export function ProgressProvider({ children }) {
   );
 
   const saveScore = useCallback(
-    (quizId, score, total) => {
+    (quizId, score, total, missed = []) => {
       if (!readyRef.current) return;
       const best = ref.current.scores[quizId];
-      if (best && best.score >= score) return;
+      const scores =
+        best && best.score >= score
+          ? ref.current.scores
+          : { ...ref.current.scores, [quizId]: { score, total } };
+      // missed = question numbers answered wrong in the latest attempt (for admin analytics)
       commit({
         ...ref.current,
-        scores: { ...ref.current.scores, [quizId]: { score, total } },
+        scores,
+        missed: { ...(ref.current.missed ?? {}), [quizId]: missed },
       });
     },
     [commit]

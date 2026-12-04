@@ -17,6 +17,7 @@ export default function QuizScreen() {
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState(null);
   const [score, setScore] = useState(0);
+  const [missed, setMissed] = useState([]);
 
   const header = (
     <Stack.Screen
@@ -89,6 +90,7 @@ export default function QuizScreen() {
     if (picked !== null) return;
     setPicked(i);
     if (i === quiz.questions[index].answer) setScore((s) => s + 1);
+    else setMissed((m) => [...m, index]);
   };
 
   const next = () => {
@@ -97,7 +99,7 @@ export default function QuizScreen() {
       setPicked(null);
       return;
     }
-    saveScore(quiz.id, score, total);
+    saveScore(quiz.id, score, total, missed);
     if ((score / total) * 100 >= quiz.passPercent && !quiz.lab) mark(doneKey);
     setStage('result');
   };
@@ -106,6 +108,7 @@ export default function QuizScreen() {
     setIndex(0);
     setPicked(null);
     setScore(0);
+    setMissed([]);
     setStage('questions');
   };
 

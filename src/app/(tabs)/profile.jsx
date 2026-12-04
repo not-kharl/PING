@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import AdminTracker from '../../components/AdminTracker';
+import ProfileEditor from '../../components/ProfileEditor';
 import ProgressCard from '../../components/ProgressCard';
 import { useAuth } from '../../lib/auth';
 import { colors, themedStyles, useTheme } from '../../theme';
@@ -45,6 +46,8 @@ export default function ProfileScreen() {
           thumbColor="#ffffff"
         />
       </View>
+
+      <ProfileEditor />
 
       {isAdmin ? <AdminTracker /> : <ProgressCard />}
 

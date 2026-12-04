@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Profiles
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      // Students can only create their own profile, as an active student
+      allow create: if signedIn() && request.auth.uid == uid
+                    && request.resource.data.role == 'student'
+                    && request.resource.data.active == true;
+      // Students may edit name/email only; admins may edit anything
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
+                    && request.resource.data.role == resource.data.role
+                    && request.resource.data.active == resource.data.active
+                    && request.resource.data.section == resource.data.section);
+      allow delete: if isAdmin();
+    }
+
+    // username -> email lookup so students can log in with a username
+    match /usernames/{name} {
+      allow get: if true;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow delete: if isAdmin();
+    }
+
+    // Lesson / quiz progress
+    match /progress/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if signedIn() && request.auth.uid == uid;
+      allow delete: if isAdmin();
+    }
+  }
+}

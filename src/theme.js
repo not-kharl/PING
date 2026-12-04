@@ -8,6 +8,7 @@ import {
     useMemo,
     useState,
 } from 'react';
+import { colorScheme } from 'nativewind';
 import { Platform } from 'react-native';
 
 // Light palette (unchanged). Screens keep importing this.
@@ -120,6 +121,11 @@ export function ThemeProvider({ children }) {
       })
       .catch(() => {});
   }, []);
+
+  // Keep NativeWind's dark: classes in sync with the in-app toggle
+  useEffect(() => {
+    colorScheme.set(mode);
+  }, [mode]);
 
   // Keep the page behind the app the same color on the web
   useEffect(() => {

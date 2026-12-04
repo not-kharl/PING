@@ -1,0 +1,85 @@
+import { useEffect, useRef } from 'react';
+import { Animated, Text, View } from 'react-native';
+
+// Small shared pieces for the redesigned screens (NativeWind classes).
+
+// Fades + slides its children in. Use `delay` to stagger a list.
+export function FadeIn({ delay = 0, children, style }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(v, { toValue: 1, duration: 420, delay, useNativeDriver: true }).start();
+  }, []);
+  return (
+    <Animated.View
+      style={[
+        { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] },
+        style,
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+// Animated progress bar. value = 0..100
+export function ProgressBar({ value = 0, color = '#f4511e', height = 8, trackClass = 'bg-line dark:bg-line-dk' }) {
+  const w = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(w, { toValue: value, duration: 700, useNativeDriver: false }).start();
+  }, [value]);
+  return (
+    <View className={`overflow-hidden rounded-full ${trackClass}`} style={{ height }}>
+      <Animated.View
+        style={{
+          height,
+          borderRadius: 999,
+          backgroundColor: color,
+          width: w.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }),
+        }}
+      />
+    </View>
+  );
+}
+
+// Rounded status chip. tone: 'ok' | 'todo' | 'locked'
+export function Chip({ icon, label, tone = 'todo' }) {
+  const look = {
+    ok: 'bg-emerald-500/15',
+    todo: 'bg-line dark:bg-line-dk',
+    locked: 'bg-line/70 dark:bg-line-dk/70',
+  }[tone];
+  const text = {
+    ok: 'text-emerald-600 dark:text-emerald-400',
+    todo: 'text-muted',
+    locked: 'text-muted',
+  }[tone];
+  return (
+    <View className={`flex-row items-center gap-1 rounded-full px-2.5 py-1 ${look}`}>
+      {icon}
+      <Text className={`text-[11px] font-semibold ${text}`}>{label}</Text>
+    </View>
+  );
+}
+
+// Screen title block used at the top of the redesigned tabs
+export function ScreenTitle({ eyebrow, title, subtitle }) {
+  return (
+    <View className="mb-5">
+      {!!eyebrow && (
+        <Text className="text-xs font-bold uppercase tracking-[2px] text-orange">{eyebrow}</Text>
+      )}
+      <Text className="mt-1 text-[28px] font-extrabold text-ink dark:text-ink-dk">{title}</Text>
+      {!!subtitle && <Text className="mt-1 text-sm leading-5 text-muted">{subtitle}</Text>}
+    </View>
+  );
+}
+
+// Accent color + icon for each module
+export const MODULE_STYLE = {
+  '1': { color: '#f4511e', icon: 'globe-outline' },
+  '2': { color: '#3b82f6', icon: 'swap-horizontal' },
+  '3': { color: '#8b5cf6', icon: 'layers-outline' },
+  '4': { color: '#14b8a6', icon: 'cloud-outline' },
+  '5': { color: '#ec4899', icon: 'construct-outline' },
+};
+export const styleFor = (id) => MODULE_STYLE[id] ?? MODULE_STYLE['1'];
