@@ -1,5 +1,8 @@
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef } from 'react';
-import { Animated, Text, View } from 'react-native';
+import { Animated, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Small shared pieces for the redesigned screens (NativeWind classes).
 
@@ -83,3 +86,62 @@ export const MODULE_STYLE = {
   '5': { color: '#ec4899', icon: 'construct-outline' },
 };
 export const styleFor = (id) => MODULE_STYLE[id] ?? MODULE_STYLE['1'];
+
+// Same blue-purple look as the sign in / sign up screens
+export const BRAND = '#6a5ae0';
+export const GRAD = ['#6a5ae0', '#4f86f7'];
+
+// Gradient top area for every main screen. Put a card with `-mt-7` right after it
+// so it overlaps the bottom edge (like the login form).
+export function GradientHeader({ eyebrow, title, subtitle, right, children }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <LinearGradient
+      colors={GRAD}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={{ paddingTop: insets.top + 14, paddingBottom: 48, paddingHorizontal: 20, overflow: 'hidden' }}
+    >
+      <View className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10" />
+      <View className="absolute -bottom-14 -left-12 h-44 w-44 rounded-full bg-white/10" />
+      <View className="flex-row items-center justify-between">
+        <View className="flex-1 pr-3">
+          {!!eyebrow && <Text className="text-xs font-bold uppercase tracking-[2px] text-white/75">{eyebrow}</Text>}
+          <Text className="mt-0.5 text-[28px] font-extrabold text-white" numberOfLines={2}>{title}</Text>
+          {!!subtitle && <Text className="mt-1 text-sm leading-5 text-white/80">{subtitle}</Text>}
+        </View>
+        {right}
+      </View>
+      {children}
+    </LinearGradient>
+  );
+}
+
+// Gradient pill button used for the main action on a screen
+export function GradientButton({ label, icon, onPress, disabled }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} className="active:scale-[0.97] active:opacity-90" style={{ opacity: disabled ? 0.5 : 1 }}>
+      <LinearGradient
+        colors={GRAD}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={{
+          borderRadius: 999,
+          paddingVertical: 14,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 8,
+          shadowColor: BRAND,
+          shadowOpacity: 0.35,
+          shadowRadius: 12,
+          shadowOffset: { width: 0, height: 6 },
+          elevation: 6,
+        }}
+      >
+        {!!icon && <Ionicons name={icon} size={18} color="#fff" />}
+        <Text className="text-[14px] font-bold tracking-[1.5px] text-white">{label}</Text>
+      </LinearGradient>
+    </Pressable>
+  );
+}

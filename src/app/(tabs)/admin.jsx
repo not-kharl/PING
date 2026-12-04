@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { Platform, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { GradientHeader } from '../../components/ui';
 import { lessons } from '../../data/lessons';
 import { quizzes } from '../../data/quizzes';
 import { useAuth } from '../../lib/auth';
@@ -161,7 +162,9 @@ export default function AdminScreen() {
   const a = buildAnalytics(students, progress);
 
   return (
-    <ScrollView style={styles.list} contentContainerStyle={{ padding: 16, gap: 14 }}>
+    <ScrollView style={styles.list} contentContainerStyle={{ paddingBottom: 28 }}>
+      <GradientHeader eyebrow="Instructor" title="Admin" subtitle="Manage students and see how the class is doing." />
+      <View style={{ padding: 16, gap: 14, marginTop: -28 }}>
       <View style={styles.seg}>
         {['users', 'analytics'].map((t) => (
           <Pressable key={t} style={[styles.segBtn, tab === t && styles.segOn]} onPress={() => setTab(t)}>
@@ -290,6 +293,7 @@ export default function AdminScreen() {
           )}
         </>
       )}
+      </View>
     </ScrollView>
   );
 }

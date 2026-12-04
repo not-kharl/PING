@@ -1,4 +1,6 @@
 import '../../global.css';
+import { Ionicons } from '@expo/vector-icons';
+import { useFonts } from 'expo-font';
 import { Stack, router, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -54,11 +56,11 @@ function RootNav() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen
           name="lesson/[id]"
-          options={{ title: 'Module', animation: 'fade' }}
+          options={{ headerShown: false, animation: 'slide_from_right' }}
         />
         <Stack.Screen
           name="quiz/[id]"
-          options={{ title: 'Quiz', animation: 'fade' }}
+          options={{ headerShown: false, animation: 'slide_from_right' }}
         />
       </Stack.Protected>
       <Stack.Protected guard={!user}>
@@ -70,6 +72,15 @@ function RootNav() {
 }
 
 export default function RootLayout() {
+  // Icons are drawn from a font. Wait for it so they never show up as empty boxes.
+  const [fontsLoaded] = useFonts(Ionicons.font);
+  if (!fontsLoaded) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#1c2b3d', alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={colors.orange} size="large" />
+      </View>
+    );
+  }
   return (
     <ThemeProvider>
       <AuthProvider>

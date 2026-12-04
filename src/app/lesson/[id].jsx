@@ -1,12 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import Animated, { ZoomIn } from 'react-native-reanimated';
 import Reference from '../../components/Reference';
+import { FadeIn, GradientButton, GradientHeader, styleFor } from '../../components/ui';
 import { lessons } from '../../data/lessons';
 import { useProgress } from '../../lib/progress';
-import { colors, themedStyles, useTheme } from '../../theme';
+import { useTheme } from '../../theme';
 
 export default function LessonDetail() {
   useTheme();
@@ -19,113 +19,76 @@ export default function LessonDetail() {
     if (ready && lesson) mark(`lesson${lesson.id}`);
   }, [ready, lesson?.id]);
 
-  if (!lesson) return <Text style={{ padding: 20 }}>Module not found.</Text>;
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
+  if (!lesson)
+    return (
+      <View className="flex-1 items-center justify-center bg-page p-6 dark:bg-page-dk">
+        <Text className="mb-4 text-ink dark:text-ink-dk">Module not found.</Text>
+        <GradientButton label="GO BACK" onPress={back} />
+      </View>
+    );
+
+  const s = styleFor(lesson.id);
+  const title = lesson.title.replace(/^Module \d+\s*-\s*/, '');
 
   return (
-    <>
-      <Stack.Screen
-        options={{
-          title: 'Module',
-          headerLeft: () => (
-            <Pressable
-              onPress={() =>
-                router.canGoBack() ? router.back() : router.replace('/')
-              }
-              hitSlop={12}
-              style={{ marginRight: 12 }}
-            >
-              <Ionicons name="arrow-back" size={24} color={colors.white} />
-            </Pressable>
-          ),
-        }}
-      />
-      <ScrollView style={styles.screen}>
-        <Animated.View entering={ZoomIn.duration(400)}>
-          <View style={styles.hero}>
-            <Text style={styles.heroTitle}>{lesson.title.toUpperCase()}</Text>
-            <View style={styles.heroLine} />
+    <ScrollView className="flex-1 bg-page dark:bg-page-dk" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
+      <GradientHeader
+        eyebrow={`Module ${lesson.id}`}
+        title={title}
+        subtitle={lesson.subtitle}
+        right={
+          <View className="h-14 w-14 items-center justify-center rounded-2xl bg-white/20">
+            <Ionicons name={s.icon} size={28} color="#fff" />
           </View>
+        }
+      >
+        <Pressable onPress={back} hitSlop={10} className="mt-4 flex-row items-center gap-1.5 self-start rounded-full bg-white/20 px-3.5 py-2 active:scale-95">
+          <Ionicons name="arrow-back" size={16} color="#fff" />
+          <Text className="text-[13px] font-semibold text-white">Back</Text>
+        </Pressable>
+      </GradientHeader>
 
-          <View style={styles.content}>
-            <Text style={styles.label}>Topic</Text>
-            <Text style={styles.body}>{lesson.topic}</Text>
-
+      <View className="-mt-7 px-4">
+        <FadeIn>
+          <View className="mb-4 rounded-3xl border border-line bg-card p-5 dark:border-line-dk dark:bg-card-dk">
+            <Text className="mb-1 text-xs font-bold uppercase tracking-[2px]" style={{ color: s.color }}>
+              What you will learn
+            </Text>
+            <Text className="text-[15px] leading-6 text-ink dark:text-ink-dk">{lesson.topic}</Text>
             {lesson.interactive && (
-              <Pressable
-                style={styles.playBtn}
-                onPress={() => router.navigate('/playground')}
-              >
-                <Ionicons name="construct" size={18} color={colors.white} />
-                <Text style={styles.playText}>OPEN THE PLAYGROUND</Text>
-              </Pressable>
-            )}
-
-            <Text style={styles.label}>Contents</Text>
-            {lesson.sections.map((s) => (
-              <View key={s.heading} style={styles.section}>
-                <Text style={styles.sectionTitle}>{s.heading}</Text>
-                <Text style={styles.body}>{s.body}</Text>
-              </View>
-            ))}
-
-            {lesson.fromReference && (
-              <View style={{ marginTop: 8 }}>
-                <Reference />
+              <View className="mt-4">
+                <GradientButton label="OPEN THE LAB" icon="construct" onPress={() => router.navigate('/playground')} />
               </View>
             )}
           </View>
-        </Animated.View>
-      </ScrollView>
-    </>
+        </FadeIn>
+
+        {lesson.sections.map((sec, i) => (
+          <FadeIn key={sec.heading} delay={80 + i * 60}>
+            <View className="mb-3 rounded-3xl border border-line bg-card p-5 dark:border-line-dk dark:bg-card-dk">
+              <View className="mb-2 flex-row items-center gap-3">
+                <View className="h-8 w-8 items-center justify-center rounded-full" style={{ backgroundColor: `${s.color}22` }}>
+                  <Text className="text-[13px] font-extrabold" style={{ color: s.color }}>{i + 1}</Text>
+                </View>
+                <Text className="flex-1 text-[16px] font-bold text-ink dark:text-ink-dk">{sec.heading}</Text>
+              </View>
+              <Text className="text-[15px] leading-6 text-ink/90 dark:text-ink-dk/90">{sec.body}</Text>
+            </View>
+          </FadeIn>
+        ))}
+
+        {lesson.fromReference && (
+          <View className="mb-3">
+            <Reference />
+          </View>
+        )}
+
+        <View className="mt-2">
+          <GradientButton label="DONE - BACK TO MODULES" icon="checkmark-circle" onPress={back} />
+        </View>
+      </View>
+    </ScrollView>
   );
 }
-
-const styles = themedStyles({
-  screen: { flex: 1, backgroundColor: colors.bgLight },
-  hero: {
-    backgroundColor: colors.navy,
-    paddingVertical: 32,
-    paddingHorizontal: 20,
-    alignItems: 'center',
-  },
-  heroTitle: {
-    color: colors.white,
-    fontSize: 22,
-    fontWeight: '300',
-    letterSpacing: 2,
-    textAlign: 'center',
-  },
-  heroLine: { width: 48, height: 3, backgroundColor: colors.orange, marginTop: 14 },
-  content: { padding: 20 },
-  label: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.orange,
-    letterSpacing: 2,
-    textTransform: 'uppercase',
-    marginTop: 8,
-    marginBottom: 8,
-  },
-  playBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: colors.orange,
-    paddingVertical: 12,
-    borderRadius: 4,
-    marginTop: 14,
-    marginBottom: 6,
-  },
-  playText: { color: colors.white, fontWeight: '700', letterSpacing: 2, fontSize: 13 },
-  section: {
-    backgroundColor: colors.white,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.orange,
-    padding: 14,
-    marginBottom: 12,
-    borderRadius: 4,
-  },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: colors.navy, marginBottom: 4 },
-  body: { fontSize: 15, lineHeight: 22, color: colors.text },
-});

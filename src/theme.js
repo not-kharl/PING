@@ -9,7 +9,7 @@ import {
     useState,
 } from 'react';
 import { colorScheme } from 'nativewind';
-import { Platform } from 'react-native';
+import { Platform, useColorScheme } from 'react-native';
 
 // Light palette (unchanged). Screens keep importing this.
 export const colors = {
@@ -100,8 +100,10 @@ export function themedStyles(styles) {
 const THEME_KEY = 'ping.theme';
 
 const ThemeContext = createContext({
-  mode: 'light',
+  mode: 'light', // what is actually shown: 'light' | 'dark'
+  pref: 'system', // what the user picked: 'system' | 'light' | 'dark'
   dark: false,
+  setPref: () => {},
   toggle: () => {},
   ui: UI.light,
 });
@@ -111,18 +113,20 @@ export function useTheme() {
 }
 
 export function ThemeProvider({ children }) {
-  const [mode, setMode] = useState('light');
-  currentMode = mode; // set before children render so their styles use it
+  const system = useColorScheme(); // 'light' | 'dark' | null
+  const [pref, setPrefState] = useState('system');
+  const mode = pref === 'system' ? (system === 'dark' ? 'dark' : 'light') : pref;
+  currentMode = mode; // set before children render so legacy styles use it
 
   useEffect(() => {
     AsyncStorage.getItem(THEME_KEY)
       .then((v) => {
-        if (v === 'dark' || v === 'light') setMode(v);
+        if (v === 'dark' || v === 'light' || v === 'system') setPrefState(v);
       })
       .catch(() => {});
   }, []);
 
-  // Keep NativeWind's dark: classes in sync with the in-app toggle
+  // One source of truth: NativeWind's dark: classes follow the same mode
   useEffect(() => {
     colorScheme.set(mode);
   }, [mode]);
@@ -135,17 +139,16 @@ export function ThemeProvider({ children }) {
     }
   }, [mode]);
 
-  const toggle = useCallback(() => {
-    setMode((m) => {
-      const next = m === 'dark' ? 'light' : 'dark';
-      AsyncStorage.setItem(THEME_KEY, next).catch(() => {});
-      return next;
-    });
+  const setPref = useCallback((next) => {
+    setPrefState(next);
+    AsyncStorage.setItem(THEME_KEY, next).catch(() => {});
   }, []);
 
+  const toggle = useCallback(() => setPref(mode === 'dark' ? 'light' : 'dark'), [mode, setPref]);
+
   const value = useMemo(
-    () => ({ mode, dark: mode === 'dark', toggle, ui: UI[mode] }),
-    [mode, toggle]
+    () => ({ mode, pref, dark: mode === 'dark', setPref, toggle, ui: UI[mode] }),
+    [mode, pref, setPref, toggle]
   );
 
   return createElement(ThemeContext.Provider, { value }, children);

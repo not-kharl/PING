@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { defaultSession, promptFor, runCommand } from '../lib/cli';
@@ -68,7 +68,7 @@ function LinkDot({ at, up }) {
   );
 }
 
-function DeviceNode(props) {
+const DeviceNode = memo(function DeviceNode(props) {
   const { device, selected, pending } = props;
   const latest = useRef(props);
   latest.current = props;
@@ -87,7 +87,8 @@ function DeviceNode(props) {
           onCableDrag(device.id, { x: start.current.x + SIZE / 2 + g.dx, y: start.current.y + SIZE / 2 + g.dy });
       },
       onPanResponderRelease: (_, g) => {
-        const { device, tool, onTap, onCableEnd } = latest.current;
+        const { device, tool, onTap, onCableEnd, onDragEnd } = latest.current;
+        onDragEnd?.();
         if (Math.hypot(g.dx, g.dy) < 8) onTap(device.id);
         else if (tool === 'cable')
           onCableEnd(device.id, { x: start.current.x + SIZE / 2 + g.dx, y: start.current.y + SIZE / 2 + g.dy });
@@ -113,7 +114,7 @@ function DeviceNode(props) {
           shadowOpacity: 0.25,
           shadowRadius: 6,
           shadowOffset: { width: 0, height: 3 },
-          elevation: 5,
+          elevation: 3,
         }}
       >
         <Ionicons name={m.icon} size={26} color="#fff" />
@@ -124,7 +125,35 @@ function DeviceNode(props) {
       </View>
     </View>
   );
-}
+}, (a, b) => a.device === b.device && a.selected === b.selected && a.pending === b.pending && a.tool === b.tool);
+
+const Grid = memo(function Grid({ w, h, color }) {
+  const cols = Math.ceil(w / 28);
+  const rows = Math.ceil(h / 28);
+  return (
+    <>
+      {Array.from({ length: cols }).map((_, i) => (
+        <View key={`v${i}`} pointerEvents="none" style={{ position: 'absolute', left: i * 28, top: 0, bottom: 0, width: 1, backgroundColor: color }} />
+      ))}
+      {Array.from({ length: rows }).map((_, i) => (
+        <View key={`h${i}`} pointerEvents="none" style={{ position: 'absolute', top: i * 28, left: 0, right: 0, height: 1, backgroundColor: color }} />
+      ))}
+    </>
+  );
+});
+
+// one cable + its two link lights; only re-renders when its own ends move
+const LinkView = memo(function LinkView({ ax, ay, bx, by, up }) {
+  const a = { x: ax, y: ay };
+  const b = { x: bx, y: by };
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
+      <Cable a={a} b={b} color={up ? '#475569' : '#ef4444'} />
+      <LinkDot at={lerp(a, b, 0.28)} up={up} />
+      <LinkDot at={lerp(a, b, 0.72)} up={up} />
+    </View>
+  );
+});
 
 function ToolBtn({ icon, label, active, color = '#6a5ae0', onPress, danger }) {
   return (
@@ -184,7 +213,7 @@ function PortRow({ port, iface, onApply }) {
   );
 }
 
-function DevicePanel({ device, links, devices, tab, setTab, log, input, setInput, onSubmit, onClose, onDelete, onApplyPc, onApplyPort, onRename, onRemoveLink }) {
+const DevicePanel = memo(function DevicePanel({ device, links, devices, tab, setTab, log, input, setInput, onSubmit, onClose, onDelete, onApplyPc, onApplyPort, onRename, onRemoveLink }) {
   const m = META[device.kind];
   const [name, setName] = useState(device.name);
   const [ip, setIp] = useState(device.ip ?? '');
@@ -319,7 +348,7 @@ function DevicePanel({ device, links, devices, tab, setTab, log, input, setInput
       )}
     </View>
   );
-}
+}, (_prev, next) => next.dragging);
 
 // ---------- main ----------
 export default function PacketLab() {
@@ -339,10 +368,16 @@ export default function PacketLab() {
   const [log, setLog] = useState(INTRO);
   const [input, setInput] = useState('');
   const [message, setMessage] = useState('Load the example or add devices from the bar below.');
+  const [dragging, setDragging] = useState(false);
   const [pkt, setPkt] = useState(null); // { state: 'moving' | 'ok' | 'fail' }
   const pktPos = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
 
   const counters = useRef({ pc: 0, switch: 0, router: 0 });
+  const draggingRef = useRef(false);
+  const moveRef = useRef(null);
+  const rafRef = useRef(0);
+  const tapRef = useRef(null);
+  const cableEndRef = useRef(null);
   const devicesRef = useRef(devices);
   devicesRef.current = devices;
   const linksRef = useRef(links);
@@ -400,12 +435,33 @@ export default function PacketLab() {
     setMessage(`${device.name} added. Drag it where you want it.`);
   };
 
-  const moveDevice = (id, x, y) => {
+  // Called many times per second while dragging, so update at most once per frame
+  const moveDevice = useCallback((id, x, y) => {
     const { w, h } = sizeRef.current;
-    const cx = Math.max(0, Math.min(w - SIZE, x));
-    const cy = Math.max(0, Math.min(h - SIZE - 30, y));
-    setDevices((prev) => prev.map((d) => (d.id === id ? { ...d, x: cx, y: cy } : d)));
-  };
+    moveRef.current = { id, x: Math.max(0, Math.min(w - SIZE, x)), y: Math.max(0, Math.min(h - SIZE - 30, y)) };
+    if (!draggingRef.current) {
+      draggingRef.current = true;
+      setDragging(true);
+    }
+    if (!rafRef.current) {
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = 0;
+        const m = moveRef.current;
+        if (m) setDevices((prev) => prev.map((d) => (d.id === m.id ? { ...d, x: m.x, y: m.y } : d)));
+      });
+    }
+  }, []);
+
+  const endDrag = useCallback(() => {
+    if (draggingRef.current) {
+      draggingRef.current = false;
+      setDragging(false);
+    }
+  }, []);
+
+  const onCableDrag = useCallback((id, to) => setDrag({ from: id, to }), []);
+  const tapProxy = useCallback((id) => tapRef.current?.(id), []);
+  const cableEndProxy = useCallback((id, pt) => cableEndRef.current?.(id, pt), []);
 
   const deleteDevice = (id) => {
     const dev = devicesRef.current.find((d) => d.id === id);
@@ -614,9 +670,10 @@ export default function PacketLab() {
     setPending(null);
   };
 
+  tapRef.current = onTap;
+  cableEndRef.current = endCable;
+
   const gridColor = dark ? '#1b2738' : '#dde5f0';
-  const cols = Math.ceil(size.w / 28);
-  const rows = Math.ceil(size.h / 28);
   const dragFrom = drag ? center(devices.find((d) => d.id === drag.from) ?? { x: 0, y: 0 }) : null;
 
   return (
@@ -644,26 +701,21 @@ export default function PacketLab() {
         onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
         style={Platform.OS === 'web' ? { userSelect: 'none' } : null}
       >
-        {Array.from({ length: cols }).map((_, i) => (
-          <View key={`v${i}`} pointerEvents="none" style={{ position: 'absolute', left: i * 28, top: 0, bottom: 0, width: 1, backgroundColor: gridColor }} />
-        ))}
-        {Array.from({ length: rows }).map((_, i) => (
-          <View key={`h${i}`} pointerEvents="none" style={{ position: 'absolute', top: i * 28, left: 0, right: 0, height: 1, backgroundColor: gridColor }} />
-        ))}
+        <Grid w={size.w} h={size.h} color={gridColor} />
 
         {links.map((l, i) => {
           const a = devices.find((d) => d.id === l.a);
           const b = devices.find((d) => d.id === l.b);
           if (!a || !b) return null;
-          const ca = center(a);
-          const cb = center(b);
-          const up = linkUp(l);
           return (
-            <View key={`${l.a}-${l.b}-${i}`} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0 }}>
-              <Cable a={ca} b={cb} color={up ? '#475569' : '#ef4444'} />
-              <LinkDot at={lerp(ca, cb, 0.28)} up={up} />
-              <LinkDot at={lerp(ca, cb, 0.72)} up={up} />
-            </View>
+            <LinkView
+              key={`${l.a}-${l.b}-${i}`}
+              ax={a.x + SIZE / 2}
+              ay={a.y + SIZE / 2}
+              bx={b.x + SIZE / 2}
+              by={b.y + SIZE / 2}
+              up={linkUp(l)}
+            />
           );
         })}
         {drag && dragFrom && <Cable a={dragFrom} b={drag.to} color="#6a5ae0" thick={3} />}
@@ -675,10 +727,11 @@ export default function PacketLab() {
             tool={tool}
             selected={d.id === selectedId && panelOpen}
             pending={d.id === pending}
-            onTap={onTap}
+            onTap={tapProxy}
             onMove={moveDevice}
-            onCableDrag={(id, to) => setDrag({ from: id, to })}
-            onCableEnd={endCable}
+            onDragEnd={endDrag}
+            onCableDrag={onCableDrag}
+            onCableEnd={cableEndProxy}
           />
         ))}
 
@@ -725,6 +778,7 @@ export default function PacketLab() {
           device={{ ...selected, session: sessions[selected.id] }}
           devices={devices}
           links={links}
+          dragging={dragging}
           tab={tab}
           setTab={setTab}
           log={log}
