@@ -15,12 +15,14 @@ import {
   updatePassword,
 } from 'firebase/auth';
 import {
+  addDoc,
   collection,
   deleteDoc,
   doc,
   getDoc,
   getDocs,
   getFirestore,
+  serverTimestamp,
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
@@ -192,7 +194,7 @@ const cloud = {
   async deleteUser(id) {
     const me = await profileOf(id);
     if (me) await deleteDoc(doc(db, 'usernames', me.username)).catch(() => {});
-    await deleteDoc(doc(db, 'progress', id)).catch(() => {});
+    await deleteDoc(doc(db, 'learningProgress', id)).catch(() => {});
     await deleteDoc(doc(db, 'users', id));
   },
 
@@ -228,14 +230,48 @@ const cloud = {
   },
 
   async loadProgress(id) {
-    const snap = await getDoc(doc(db, 'progress', id));
+    const snap = await getDoc(doc(db, 'learningProgress', id));
     return snap.exists() ? snap.data() : null;
   },
   async saveProgress(id, data) {
-    await setDoc(doc(db, 'progress', id), { ...data, updatedAt: new Date().toISOString() });
+    await setDoc(doc(db, 'learningProgress', id), { ...data, updatedAt: new Date().toISOString() });
   },
+  // ---- gamification stats (collection "achievements") + activity log ----
+  async loadStats(id) {
+    const snap = await getDoc(doc(db, 'achievements', id));
+    return snap.exists() ? snap.data() : null;
+  },
+  // dayStamp only changes when a new active day is counted (the rules check this)
+  async saveStats(id, data, { created = false, dayChanged = false } = {}) {
+    const payload = {
+      awarded: data.awarded,
+      badges: data.badges,
+      days: data.days,
+      streak: data.streak,
+      bestStreak: data.bestStreak,
+      lastDay: data.lastDay,
+      dayStamp: created || dayChanged ? serverTimestamp() : data.dayStamp,
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'achievements', id), payload);
+  },
+  async loadAllStats() {
+    const snap = await getDocs(collection(db, 'achievements'));
+    const out = {};
+    snap.docs.forEach((d) => (out[d.id] = d.data()));
+    return out;
+  },
+  async logActivity(id, entry) {
+    await addDoc(collection(db, 'activityLogs'), {
+      uid: id,
+      type: String(entry.type).slice(0, 40),
+      meta: entry.meta ?? {},
+      createdAt: serverTimestamp(),
+    });
+  },
+
   async loadAllProgress() {
-    const snap = await getDocs(collection(db, 'progress'));
+    const snap = await getDocs(collection(db, 'learningProgress'));
     const out = {};
     snap.docs.forEach((d) => (out[d.id] = d.data()));
     return out;

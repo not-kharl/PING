@@ -2,21 +2,26 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ---------- helpers ----------
     function signedIn() { return request.auth != null; }
+    function me(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // Admins/developers: users/{uid}.role == 'admin'. Only a developer can set this
+    // (by hand in the Firebase console), because students can never create or change a role.
     function isAdmin() {
       return signedIn() &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
-    // Profiles
+    // ---------- users (profiles) ----------
     match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-      // Students can only create their own profile, as an active student
-      allow create: if signedIn() && request.auth.uid == uid
+      allow read: if me(uid) || isAdmin();
+      // students can only create their own profile, as an active student
+      allow create: if me(uid)
                     && request.resource.data.role == 'student'
                     && request.resource.data.active == true;
-      // Students may edit name/email only; admins may edit anything
-      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
+      // students may edit their name/email; role, active and section are locked
+      allow update: if isAdmin() || (me(uid)
                     && request.resource.data.role == resource.data.role
                     && request.resource.data.active == resource.data.active
                     && request.resource.data.section == resource.data.section);
@@ -30,11 +35,83 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Lesson / quiz progress
-    match /progress/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow write: if signedIn() && request.auth.uid == uid;
+    // ---------- learning progress ----------
+    match /learningProgress/{uid} {
+      allow read: if me(uid) || isAdmin();
+      allow write: if me(uid)
+                   && request.resource.data.keys().hasOnly(['lesson1', 'lesson2', 'lesson3', 'lesson4', 'lesson5', 'quiz1', 'quiz2', 'quiz3', 'quiz4', 'quiz5', 'scores', 'missed', 'packets', 'updatedAt']);
       allow delete: if isAdmin();
+    }
+
+    // ---------- XP, streaks and badges ----------
+    // XP is NOT stored. It is calculated from the award keys below, and only these keys
+    // are accepted, so a student cannot invent extra XP. A new "active day" can only be
+    // added once every 20 hours (checked with the server clock).
+    function awardKeys() { return ['module_read:1', 'module_read:2', 'module_read:3', 'module_read:4', 'module_read:5', 'quiz_pass:1', 'quiz_pass:2', 'quiz_pass:3', 'quiz_pass:4', 'quiz_pass:5', 'quiz_perfect:1', 'quiz_perfect:2', 'quiz_perfect:3', 'quiz_perfect:4', 'quiz_perfect:5', 'lab_ping', 'lab_network']; }
+    function badgeIds() { return ['first_steps', 'bookworm', 'quiz_passer', 'perfectionist', 'quiz_master', 'streak_3', 'streak_7', 'level_3', 'level_5', 'lab_rookie', 'architect']; }
+    function statsShape(d) {
+      return d.keys().hasOnly(['awarded', 'badges', 'days', 'streak', 'bestStreak', 'lastDay', 'dayStamp', 'updatedAt'])
+          && d.awarded.keys().hasOnly(awardKeys())
+          && d.badges.keys().hasOnly(badgeIds())
+          && d.updatedAt == request.time;
+    }
+    function dayRule() {
+      let n = request.resource.data;
+      let o = resource.data;
+      return (n.days == o.days && n.streak == o.streak && n.bestStreak == o.bestStreak
+              && n.lastDay == o.lastDay && n.dayStamp == o.dayStamp)
+          || (n.days == o.days + 1
+              && request.time > o.dayStamp + duration.value(20, 'h')
+              && n.dayStamp == request.time
+              && (n.streak == 1 || n.streak == o.streak + 1)
+              && n.bestStreak >= o.bestStreak && n.bestStreak <= o.bestStreak + 1);
+    }
+    match /achievements/{uid} {
+      allow read: if me(uid) || isAdmin();
+      allow create: if me(uid) && statsShape(request.resource.data)
+                    && request.resource.data.awarded.size() == 0
+                    && request.resource.data.badges.size() == 0
+                    && request.resource.data.days == 1
+                    && request.resource.data.streak == 1
+                    && request.resource.data.bestStreak == 1
+                    && request.resource.data.dayStamp == request.time;
+      // awards and badges can only be added, never removed
+      allow update: if me(uid) && statsShape(request.resource.data)
+                    && request.resource.data.awarded.keys().hasAll(resource.data.awarded.keys())
+                    && request.resource.data.badges.keys().hasAll(resource.data.badges.keys())
+                    && dayRule();
+    }
+
+    // ---------- activity log (append only) ----------
+    match /activityLogs/{id} {
+      allow create: if signedIn()
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.createdAt == request.time
+                    && request.resource.data.type is string
+                    && request.resource.data.type.size() <= 40;
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow update, delete: if false;
+    }
+
+    // ---------- lab projects (used in a later update) ----------
+    match /labProjects/{id} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow update, delete: if signedIn() && resource.data.uid == request.auth.uid
+                            && request.resource.data.uid == request.auth.uid;
+    }
+
+    // ---------- content and settings: everyone reads, only admins write ----------
+    match /modules/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /packets/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /quizzes/{id}  { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /appSettings/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+
+    // ---------- admin audit log ----------
+    match /adminLogs/{id} {
+      allow create: if isAdmin() && request.resource.data.adminUid == request.auth.uid;
+      allow read: if isAdmin();
+      allow update, delete: if false;
     }
   }
 }

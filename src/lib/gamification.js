@@ -1,0 +1,122 @@
+// Pure helpers for XP, levels, streaks and badges. No storage or UI in here.
+//
+// How XP stays honest without a server (Spark plan):
+//   XP is never stored. It is calculated from what a student has earned:
+//   XP = sum of the points of every award key + 5 per active day.
+//   Firestore rules only accept a fixed list of award keys, one per achievement,
+//   and only one new "active day" per 20 hours, so XP cannot be inflated.
+
+export const MODULE_IDS = ['1', '2', '3', '4', '5'];
+
+// points for each kind of award. Keys look like "module_read:3" or "lab_ping"
+export const XP = {
+  module_read: 20,
+  quiz_pass: 50,
+  quiz_perfect: 30,
+  lab_ping: 15,
+  lab_network: 25,
+};
+export const XP_PER_DAY = 5;
+
+const LABELS = {
+  module_read: 'Module read',
+  quiz_pass: 'Quiz passed',
+  quiz_perfect: 'Perfect score',
+  lab_ping: 'First successful ping',
+  lab_network: 'Network built',
+};
+
+export const awardType = (key) => key.split(':')[0];
+export const awardPoints = (key) => XP[awardType(key)] ?? 0;
+export const awardLabel = (key) => LABELS[awardType(key)] ?? 'Achievement';
+
+// every award key the app can give (firestore.rules uses the same list)
+export const AWARD_KEYS = [
+  ...MODULE_IDS.map((i) => `module_read:${i}`),
+  ...MODULE_IDS.map((i) => `quiz_pass:${i}`),
+  ...MODULE_IDS.map((i) => `quiz_perfect:${i}`),
+  'lab_ping',
+  'lab_network',
+];
+
+// ---- levels: level 2 at 60 XP, 3 at 240, 4 at 540, 5 at 960 ...
+export const xpForLevel = (level) => 60 * (level - 1) ** 2;
+export const levelFromXp = (xp) => 1 + Math.floor(Math.sqrt(xp / 60));
+
+// ---- days and streaks (day = local calendar date)
+export const dayKey = (d = new Date()) => {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+const yesterdayKey = () => {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return dayKey(d);
+};
+
+export const EMPTY_STATS = {
+  awarded: {},
+  badges: {},
+  days: 0,
+  streak: 0,
+  bestStreak: 0,
+  lastDay: '',
+};
+
+// Returns the fields to change when a new day starts, or null if already counted today
+export function dayUpdate(stats, today = dayKey()) {
+  if (stats.lastDay === today) return null;
+  const streak = stats.lastDay === yesterdayKey() ? stats.streak + 1 : 1;
+  return {
+    days: stats.days + 1,
+    streak,
+    bestStreak: Math.max(stats.bestStreak, streak),
+    lastDay: today,
+  };
+}
+
+// ---- numbers shown in the UI
+export function summarize(stats) {
+  const keys = Object.keys(stats.awarded ?? {});
+  const xp = keys.reduce((n, k) => n + awardPoints(k), 0) + (stats.days ?? 0) * XP_PER_DAY;
+  const level = levelFromXp(xp);
+  const from = xpForLevel(level);
+  const to = xpForLevel(level + 1);
+  const count = (t) => keys.filter((k) => awardType(k) === t).length;
+  return {
+    xp,
+    level,
+    levelFrom: from,
+    levelTo: to,
+    levelPct: Math.round(((xp - from) / (to - from)) * 100),
+    modulesRead: count('module_read'),
+    quizzesPassed: count('quiz_pass'),
+    perfects: count('quiz_perfect'),
+    labPing: keys.includes('lab_ping'),
+    labNetwork: keys.includes('lab_network'),
+    streak: stats.streak ?? 0,
+    bestStreak: stats.bestStreak ?? 0,
+  };
+}
+
+// ---- badges
+export const BADGES = [
+  { id: 'first_steps', title: 'First Steps', desc: 'Read your first module', icon: 'footsteps', color: '#3b82f6', test: (s) => s.modulesRead >= 1 },
+  { id: 'bookworm', title: 'Bookworm', desc: 'Read all 5 modules', icon: 'library', color: '#8b5cf6', test: (s) => s.modulesRead >= MODULE_IDS.length },
+  { id: 'quiz_passer', title: 'Quiz Passer', desc: 'Pass your first quiz', icon: 'checkmark-done', color: '#10b981', test: (s) => s.quizzesPassed >= 1 },
+  { id: 'perfectionist', title: 'Perfectionist', desc: 'Get a perfect quiz score', icon: 'star', color: '#f59e0b', test: (s) => s.perfects >= 1 },
+  { id: 'quiz_master', title: 'Quiz Master', desc: 'Pass all 5 quizzes', icon: 'trophy', color: '#f4511e', test: (s) => s.quizzesPassed >= MODULE_IDS.length },
+  { id: 'streak_3', title: 'On a Roll', desc: '3-day learning streak', icon: 'flame', color: '#ef4444', test: (s) => s.bestStreak >= 3 },
+  { id: 'streak_7', title: 'Unstoppable', desc: '7-day learning streak', icon: 'rocket', color: '#ec4899', test: (s) => s.bestStreak >= 7 },
+  { id: 'level_3', title: 'Rising Star', desc: 'Reach level 3', icon: 'trending-up', color: '#14b8a6', test: (s) => s.level >= 3 },
+  { id: 'level_5', title: 'Network Pro', desc: 'Reach level 5', icon: 'ribbon', color: '#6a5ae0', test: (s) => s.level >= 5 },
+  { id: 'lab_rookie', title: 'Lab Rookie', desc: 'Send a successful ping', icon: 'paper-plane', color: '#0ea5e9', test: (s) => s.labPing },
+  { id: 'architect', title: 'Architect', desc: 'Build a working network', icon: 'git-network', color: '#84cc16', test: (s) => s.labNetwork },
+];
+export const BADGE_IDS = BADGES.map((b) => b.id);
+
+// badge ids that are newly earned, given the current stats
+export function newBadges(stats) {
+  const s = summarize(stats);
+  return BADGES.filter((b) => !stats.badges?.[b.id] && b.test(s));
+}

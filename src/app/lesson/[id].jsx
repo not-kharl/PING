@@ -6,6 +6,7 @@ import Reference from '../../components/Reference';
 import { FadeIn, GradientButton, GradientHeader, styleFor } from '../../components/ui';
 import { lessons } from '../../data/lessons';
 import { useProgress } from '../../lib/progress';
+import { useStats } from '../../lib/stats';
 import { useTheme } from '../../theme';
 
 export default function LessonDetail() {
@@ -13,11 +14,17 @@ export default function LessonDetail() {
   const { id } = useLocalSearchParams();
   const lesson = lessons.find((l) => l.id === id);
   const { ready, mark } = useProgress();
+  const stats = useStats();
 
   // Count the module as viewed (this unlocks its quiz)
   useEffect(() => {
     if (ready && lesson) mark(`lesson${lesson.id}`);
   }, [ready, lesson?.id]);
+
+  // XP for reading the module (given once per module)
+  useEffect(() => {
+    if (stats.ready && lesson) stats.award(`module_read:${lesson.id}`);
+  }, [stats.ready, lesson?.id]);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 

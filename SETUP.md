@@ -55,3 +55,10 @@ Run once: `npx expo install expo-linear-gradient`
 
 ## 6. Network Lab (Playground tab)
 `src/components/PacketLab.jsx` - Packet Tracer-style workspace: device bar (PC / Switch / Router), Select, Cable, Ping, Delete tools, Config + CLI panel per device, animated packet on ping, and an Example button.
+
+## 7. Update 2: database structure, XP and badges
+- **Re-publish `firestore.rules`**: Firestore > Rules > paste the whole file > Publish.
+- The progress collection is now named `learningProgress` (it was `progress`). New student data goes there automatically.
+- New collections appear by themselves when a student uses the app: `achievements` (XP, streak, badges) and `activityLogs`.
+- See `DATA_MODEL.md` for every collection and the XP rules.
+- Making another developer an admin: create the account in Authentication, then add `users/{uid}` with `role = admin` (same fields as the first admin).

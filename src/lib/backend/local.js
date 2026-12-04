@@ -179,6 +179,33 @@ const local = {
   async saveProgress(id, data) {
     await AsyncStorage.setItem(progressKey(id), JSON.stringify(data));
   },
+  // ---- gamification stats + activity log (kept on this device) ----
+  async loadStats(id) {
+    const raw = await AsyncStorage.getItem(`ping.stats.${id}`);
+    return raw ? JSON.parse(raw) : null;
+  },
+  async saveStats(id, data) {
+    await AsyncStorage.setItem(`ping.stats.${id}`, JSON.stringify(data));
+  },
+  async loadAllStats(ids) {
+    const out = {};
+    const pairs = await AsyncStorage.multiGet(ids.map((i) => `ping.stats.${i}`));
+    pairs.forEach(([, raw], i) => {
+      try {
+        out[ids[i]] = raw ? JSON.parse(raw) : null;
+      } catch {
+        out[ids[i]] = null;
+      }
+    });
+    return out;
+  },
+  async logActivity(id, entry) {
+    const key = `ping.activity.${id}`;
+    const list = JSON.parse((await AsyncStorage.getItem(key)) ?? '[]');
+    list.push({ ...entry, createdAt: new Date().toISOString() });
+    await AsyncStorage.setItem(key, JSON.stringify(list.slice(-200)));
+  },
+
   async loadAllProgress(ids) {
     const out = {};
     const pairs = await AsyncStorage.multiGet(ids.map(progressKey));

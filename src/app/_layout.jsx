@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { AuthProvider, useAuth } from '../lib/auth';
 import { ProgressProvider } from '../lib/progress';
+import { StatsProvider } from '../lib/stats';
 import { ThemeProvider, colors, useTheme } from '../theme';
 
 export const unstable_settings = {
@@ -85,7 +86,9 @@ export default function RootLayout() {
     <ThemeProvider>
       <AuthProvider>
         <ProgressProvider>
-          <RootNav />
+          <StatsProvider>
+            <RootNav />
+          </StatsProvider>
         </ProgressProvider>
       </AuthProvider>
     </ThemeProvider>

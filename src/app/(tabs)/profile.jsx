@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import LevelCard from '../../components/LevelCard';
 import ProfileEditor from '../../components/ProfileEditor';
 import { BRAND, FadeIn, GradientHeader, ProgressBar } from '../../components/ui';
 import { lessons } from '../../data/lessons';
@@ -82,6 +83,12 @@ export default function ProfileScreen() {
             </Card>
           )}
         </FadeIn>
+
+        {!isAdmin && (
+          <FadeIn delay={40}>
+            <LevelCard />
+          </FadeIn>
+        )}
 
         <FadeIn delay={80}>
           <Card>

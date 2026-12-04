@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { LevelStrip } from '../../components/LevelCard';
 import { Chip, FadeIn, GradientButton, GradientHeader, ProgressBar, styleFor } from '../../components/ui';
 import { lessons } from '../../data/lessons';
 import { useAuth } from '../../lib/auth';
@@ -61,9 +62,10 @@ export default function Home() {
                 {stepsDone} of {lessons.length * 2} steps
               </Text>
             </View>
-            <View className="mb-5 mt-3">
+            <View className="mb-4 mt-3">
               <ProgressBar value={percent} color="#6a5ae0" height={10} />
             </View>
+            <LevelStrip />
             {next ? (
               <GradientButton label={next.label} icon="arrow-forward" onPress={next.go} />
             ) : (

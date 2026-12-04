@@ -6,6 +6,7 @@ import LabChallenge from '../../components/LabChallenge';
 import { FadeIn, GradientButton, GradientHeader, ProgressBar, styleFor } from '../../components/ui';
 import { quizzes } from '../../data/quizzes';
 import { useProgress } from '../../lib/progress';
+import { useStats } from '../../lib/stats';
 import { useTheme } from '../../theme';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -15,6 +16,7 @@ export default function QuizScreen() {
   const { id } = useLocalSearchParams();
   const quiz = quizzes.find((q) => q.id === id);
   const { data, ready, isUnlocked, mark, saveScore } = useProgress();
+  const stats = useStats();
 
   const [stage, setStage] = useState('questions'); // questions | result | lab
   const [index, setIndex] = useState(0);
@@ -75,6 +77,9 @@ export default function QuizScreen() {
       return;
     }
     saveScore(quiz.id, score, total, missed);
+    stats.log('quiz_attempt', { quiz: quiz.id, score, total });
+    if ((score / total) * 100 >= quiz.passPercent) stats.award(`quiz_pass:${quiz.id}`);
+    if (score === total) stats.award(`quiz_perfect:${quiz.id}`);
     if ((score / total) * 100 >= quiz.passPercent && !quiz.lab) mark(doneKey);
     setStage('result');
   };
