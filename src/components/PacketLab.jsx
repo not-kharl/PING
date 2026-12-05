@@ -1,11 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { EXPERIMENTS, experimentById } from '../data/labs';
+import { useAuth } from '../lib/auth';
+import backend from '../lib/backend';
 import { defaultSession, promptFor, runCommand } from '../lib/cli';
 import { addressesOf, newIfaces, pingCheck } from '../lib/network';
 import { firstFreePort, shortPort } from '../lib/ports';
+import { useStats } from '../lib/stats';
 import { useTheme } from '../theme';
+import { ProjectForm, ProjectsSheet, ExperimentsSheet } from './LabSheets';
 
 // Packet Tracer-style lab: device bar at the bottom, workspace on top,
 // tap a device to open its Config / CLI panel, animated packets on ping.
@@ -81,17 +86,20 @@ const DeviceNode = memo(function DeviceNode(props) {
         start.current = { x: latest.current.device.x, y: latest.current.device.y };
       },
       onPanResponderMove: (_, g) => {
-        const { device, tool, onMove, onCableDrag } = latest.current;
-        if (tool === 'select') onMove(device.id, start.current.x + g.dx, start.current.y + g.dy);
-        else if (tool === 'cable' && Math.hypot(g.dx, g.dy) > 8)
-          onCableDrag(device.id, { x: start.current.x + SIZE / 2 + g.dx, y: start.current.y + SIZE / 2 + g.dy });
+        const { device, tool, onMove, onCableDrag, scaleRef } = latest.current;
+        const z = scaleRef?.current ?? 1; // screen pixels -> workspace units
+        if (tool === 'select') {
+          if (Math.hypot(g.dx, g.dy) > 6) onMove(device.id, start.current.x + g.dx / z, start.current.y + g.dy / z);
+        } else if (tool === 'cable' && Math.hypot(g.dx, g.dy) > 8)
+          onCableDrag(device.id, { x: start.current.x + SIZE / 2 + g.dx / z, y: start.current.y + SIZE / 2 + g.dy / z });
       },
       onPanResponderRelease: (_, g) => {
-        const { device, tool, onTap, onCableEnd, onDragEnd } = latest.current;
+        const { device, tool, onTap, onCableEnd, onDragEnd, scaleRef } = latest.current;
+        const z = scaleRef?.current ?? 1;
         onDragEnd?.();
         if (Math.hypot(g.dx, g.dy) < 8) onTap(device.id);
         else if (tool === 'cable')
-          onCableEnd(device.id, { x: start.current.x + SIZE / 2 + g.dx, y: start.current.y + SIZE / 2 + g.dy });
+          onCableEnd(device.id, { x: start.current.x + SIZE / 2 + g.dx / z, y: start.current.y + SIZE / 2 + g.dy / z });
       },
     })
   ).current;
@@ -351,10 +359,45 @@ const DevicePanel = memo(function DevicePanel({ device, links, devices, tab, set
 }, (_prev, next) => next.dragging);
 
 // ---------- main ----------
+// ---------- main ----------
+const WORLD = { w: 1400, h: 1000 }; // the workspace is bigger than the screen: zoom and pan to move around
+const MIN_Z = 0.5;
+const MAX_Z = 2.2;
+const MAX_PROJECTS = 20;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const clone = (x) => JSON.parse(JSON.stringify(x));
+
+function HeaderBtn({ icon, onPress, disabled, dot, label }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityLabel={label}
+      className="h-10 w-10 items-center justify-center rounded-full bg-line active:scale-90 dark:bg-line-dk"
+      style={{ opacity: disabled ? 0.35 : 1 }}
+    >
+      <Ionicons name={icon} size={19} color="#8a96a3" />
+      {dot && <View className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-amber-500" />}
+    </Pressable>
+  );
+}
+
+function ZoomBtn({ icon, onPress, label }) {
+  return (
+    <Pressable onPress={onPress} accessibilityLabel={label} className="h-10 w-10 items-center justify-center rounded-full bg-card/95 active:scale-90 dark:bg-card-dk/95" style={{ shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 4, elevation: 3 }}>
+      <Ionicons name={icon} size={19} color="#6a5ae0" />
+    </Pressable>
+  );
+}
+
 export default function PacketLab() {
   const { dark } = useTheme();
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const uid = user?.id;
+  const stats = useStats();
 
+  // ----- workspace -----
   const [devices, setDevices] = useState([]);
   const [links, setLinks] = useState([]);
   const [tool, setTool] = useState('select'); // select | cable | ping | delete
@@ -367,10 +410,41 @@ export default function PacketLab() {
   const [sessions, setSessions] = useState({});
   const [log, setLog] = useState(INTRO);
   const [input, setInput] = useState('');
-  const [message, setMessage] = useState('Load the example or add devices from the bar below.');
+  const [message, setMessage] = useState('Tap the flask for guided experiments, or add devices from the bar below.');
   const [dragging, setDragging] = useState(false);
-  const [pkt, setPkt] = useState(null); // { state: 'moving' | 'ok' | 'fail' }
+  const [pkt, setPkt] = useState(null);
   const pktPos = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+
+  // ----- undo / redo -----
+  const undoRef = useRef([]);
+  const redoRef = useRef([]);
+  const [hist, setHist] = useState({ u: 0, r: 0 });
+  const [dirty, setDirty] = useState(false);
+
+  // ----- project and experiment -----
+  const [proj, setProj] = useState({ id: null, name: '', description: '', createdRaw: null, versions: [] });
+  const [expId, setExpId] = useState('sandbox');
+  const [expDone, setExpDone] = useState(false);
+  const [pings, setPings] = useState([]);
+  const [hintOpen, setHintOpen] = useState(false);
+  const [sheet, setSheet] = useState(null); // 'projects' | 'experiments'
+  const [form, setForm] = useState(null); // { mode, project? }
+  const [projects, setProjects] = useState([]);
+  const [loadingP, setLoadingP] = useState(false);
+  const [projErr, setProjErr] = useState('');
+  const [formErr, setFormErr] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // ----- zoom and pan (Animated values, so moving the view does not re-render the lab) -----
+  const tx = useRef(new Animated.Value(0)).current;
+  const ty = useRef(new Animated.Value(0)).current;
+  const sc = useRef(new Animated.Value(1)).current;
+  const viewRef = useRef({ x: 0, y: 0, scale: 1 });
+  const scaleRef = useRef(1);
+  const origin = useRef({ x: 0, y: 0 });
+  const canvasRef = useRef(null);
+  const gest = useRef({ x0: 0, y0: 0, pinch: null });
+  const [zoomPct, setZoomPct] = useState(100);
 
   const counters = useRef({ pc: 0, switch: 0, router: 0 });
   const draggingRef = useRef(false);
@@ -384,20 +458,151 @@ export default function PacketLab() {
   linksRef.current = links;
   const sizeRef = useRef(size);
   sizeRef.current = size;
+  const prevDone = useRef(0);
 
   const selected = devices.find((d) => d.id === selectedId) ?? null;
   const center = (d) => ({ x: d.x + SIZE / 2, y: d.y + SIZE / 2 });
+  const experiment = experimentById(expId);
 
-  // keep devices inside the workspace when it resizes
-  useEffect(() => {
-    setDevices((prev) =>
-      prev.map((d) => ({
-        ...d,
-        x: Math.max(0, Math.min(size.w - SIZE, d.x)),
-        y: Math.max(0, Math.min(size.h - SIZE - 30, d.y)),
-      }))
-    );
-  }, [size.w, size.h]);
+  // ===================== view =====================
+  const setView = (x, y, scale) => {
+    viewRef.current = { x, y, scale };
+    scaleRef.current = scale;
+    tx.setValue(x);
+    ty.setValue(y);
+    sc.setValue(scale);
+  };
+  const syncZoom = () => setZoomPct(Math.round(viewRef.current.scale * 100));
+  const zoomBy = (factor) => {
+    const v = viewRef.current;
+    const ns = clamp(v.scale * factor, MIN_Z, MAX_Z);
+    const cx = sizeRef.current.w / 2;
+    const cy = sizeRef.current.h / 2;
+    const wx = (cx - v.x) / v.scale;
+    const wy = (cy - v.y) / v.scale;
+    setView(cx - wx * ns, cy - wy * ns, ns);
+    syncZoom();
+  };
+  // show every device on screen
+  const fitView = () => {
+    const ds = devicesRef.current;
+    const { w, h } = sizeRef.current;
+    if (!ds.length) {
+      setView(0, 0, 1);
+      return syncZoom();
+    }
+    const minX = Math.min(...ds.map((d) => d.x)) - 30;
+    const maxX = Math.max(...ds.map((d) => d.x + SIZE)) + 30;
+    const minY = Math.min(...ds.map((d) => d.y)) - 30;
+    const maxY = Math.max(...ds.map((d) => d.y + SIZE + 30)) + 30;
+    const s = clamp(Math.min(w / (maxX - minX), h / (maxY - minY)), MIN_Z, 1.5);
+    setView((w - (maxX - minX) * s) / 2 - minX * s, (h - (maxY - minY) * s) / 2 - minY * s, s);
+    syncZoom();
+  };
+  const visibleCenter = () => {
+    const v = viewRef.current;
+    return { x: (sizeRef.current.w / 2 - v.x) / v.scale, y: (sizeRef.current.h / 2 - v.y) / v.scale };
+  };
+
+  // one finger on empty space = pan, two fingers = pinch to zoom
+  const bg = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => {
+        const v = viewRef.current;
+        gest.current = { x0: v.x, y0: v.y, pinch: null };
+        canvasRef.current?.measure?.((_x, _y, _w, _h, px, py) => {
+          origin.current = { x: px, y: py };
+        });
+      },
+      onPanResponderMove: (e, g) => {
+        const t = e.nativeEvent.touches;
+        if (t && t.length >= 2) {
+          const dist = Math.hypot(t[0].pageX - t[1].pageX, t[0].pageY - t[1].pageY);
+          const fx = (t[0].pageX + t[1].pageX) / 2 - origin.current.x;
+          const fy = (t[0].pageY + t[1].pageY) / 2 - origin.current.y;
+          const v = viewRef.current;
+          if (!gest.current.pinch) gest.current.pinch = { d0: dist || 1, s0: v.scale, wx: (fx - v.x) / v.scale, wy: (fy - v.y) / v.scale };
+          const p = gest.current.pinch;
+          const ns = clamp((p.s0 * dist) / p.d0, MIN_Z, MAX_Z);
+          setView(fx - p.wx * ns, fy - p.wy * ns, ns);
+        } else {
+          if (gest.current.pinch) {
+            gest.current.pinch = null; // one finger left: keep panning smoothly
+            gest.current.x0 = viewRef.current.x - g.dx;
+            gest.current.y0 = viewRef.current.y - g.dy;
+          }
+          setView(gest.current.x0 + g.dx, gest.current.y0 + g.dy, viewRef.current.scale);
+        }
+      },
+      onPanResponderRelease: () => syncZoom(),
+    })
+  ).current;
+
+  // ===================== undo / redo =====================
+  const currentDoc = () => clone({ devices: devicesRef.current, links: linksRef.current, counters: counters.current });
+  const pushHistory = (doc) => {
+    undoRef.current.push(doc);
+    if (undoRef.current.length > 60) undoRef.current.shift();
+    redoRef.current = [];
+    setHist({ u: undoRef.current.length, r: 0 });
+    setDirty(true);
+  };
+  const snap = () => pushHistory(currentDoc());
+  const applyDoc = (doc) => {
+    setDevices(doc.devices);
+    setLinks(doc.links);
+    counters.current = doc.counters ?? { pc: 0, switch: 0, router: 0 };
+    if (selectedId && !doc.devices.some((d) => d.id === selectedId)) {
+      setSelectedId(null);
+      setPanelOpen(false);
+    }
+    setPending(null);
+  };
+  const undo = () => {
+    const prev = undoRef.current.pop();
+    if (!prev) return;
+    redoRef.current.push(currentDoc());
+    applyDoc(prev);
+    setHist({ u: undoRef.current.length, r: redoRef.current.length });
+    setDirty(true);
+    setMessage('Undone.');
+  };
+  const redo = () => {
+    const next = redoRef.current.pop();
+    if (!next) return;
+    undoRef.current.push(currentDoc());
+    applyDoc(next);
+    setHist({ u: undoRef.current.length, r: redoRef.current.length });
+    setDirty(true);
+    setMessage('Redone.');
+  };
+
+  // replace the whole workspace (new project, open, experiment start). History starts fresh.
+  const loadWorkspace = (doc, { project, exp = 'sandbox', done = false, note } = {}) => {
+    setDevices(doc.devices ?? []);
+    setLinks(doc.links ?? []);
+    counters.current = doc.counters ?? { pc: 0, switch: 0, router: 0 };
+    undoRef.current = [];
+    redoRef.current = [];
+    setHist({ u: 0, r: 0 });
+    setDirty(false);
+    setSessions({});
+    setSelectedId(null);
+    setPanelOpen(false);
+    setPending(null);
+    setPings([]);
+    setExpId(exp);
+    setExpDone(done);
+    prevDone.current = 0;
+    setLog(INTRO);
+    setProj(project ?? { id: null, name: '', description: '', createdRaw: null, versions: [] });
+    setView(0, 0, 1);
+    syncZoom();
+    if (note) setMessage(note);
+  };
 
   const changeTool = (t) => {
     setTool(t);
@@ -405,27 +610,28 @@ export default function PacketLab() {
     setDrag(null);
     setPanelOpen(false);
     setMessage(
-      t === 'select' ? 'Drag devices to move them. Tap one to open its panel.'
+      t === 'select' ? 'Drag devices to move them. Drag empty space to pan, pinch to zoom. Tap a device for its panel.'
         : t === 'cable' ? 'Tap two devices (or drag from one to another) to connect them.'
         : t === 'ping' ? 'Tap the source device, then the destination.'
         : 'Tap a device to delete it.'
     );
   };
 
-  // ----- devices -----
+  // ===================== devices =====================
   const addDevice = (kind) => {
+    snap();
     let n = counters.current[kind] + 1;
     const taken = (nm) => devices.some((d) => d.name.toLowerCase() === nm.toLowerCase());
     while (taken(`${META[kind].prefix}${n}`)) n += 1;
     counters.current[kind] = n;
-    const idx = devices.length;
-    const perRow = Math.max(2, Math.floor((size.w - 24) / 90));
+    const c = visibleCenter();
+    const k = devices.length;
     const device = {
       id: `${kind}${n}`,
       kind,
       name: `${META[kind].prefix}${n}`,
-      x: 24 + (idx % perRow) * 90,
-      y: 24 + Math.floor(idx / perRow) * 100,
+      x: clamp(c.x - SIZE / 2 + ((k % 3) - 1) * 80, 0, WORLD.w - SIZE),
+      y: clamp(c.y - SIZE / 2 + ((Math.floor(k / 3) % 3) - 1) * 90, 0, WORLD.h - SIZE - 30),
       ifaces: newIfaces(kind),
     };
     setDevices([...devices, device]);
@@ -437,10 +643,10 @@ export default function PacketLab() {
 
   // Called many times per second while dragging, so update at most once per frame
   const moveDevice = useCallback((id, x, y) => {
-    const { w, h } = sizeRef.current;
-    moveRef.current = { id, x: Math.max(0, Math.min(w - SIZE, x)), y: Math.max(0, Math.min(h - SIZE - 30, y)) };
+    moveRef.current = { id, x: clamp(x, 0, WORLD.w - SIZE), y: clamp(y, 0, WORLD.h - SIZE - 30) };
     if (!draggingRef.current) {
       draggingRef.current = true;
+      pushHistory(currentDoc()); // one undo step for the whole drag
       setDragging(true);
     }
     if (!rafRef.current) {
@@ -466,6 +672,7 @@ export default function PacketLab() {
   const deleteDevice = (id) => {
     const dev = devicesRef.current.find((d) => d.id === id);
     if (!dev) return;
+    snap();
     setDevices((p) => p.filter((d) => d.id !== id));
     setLinks((p) => p.filter((l) => l.a !== id && l.b !== id));
     setSessions((s) => {
@@ -478,41 +685,27 @@ export default function PacketLab() {
       setPanelOpen(false);
     }
     setLog((p) => [...p, `--- ${dev.name} deleted ---`]);
-    setMessage(`${dev.name} deleted along with its cables.`);
+    setMessage(`${dev.name} deleted along with its cables. You can undo this.`);
   };
 
+  // Reset the workspace (you can still undo it)
   const clearAll = () => {
+    if (!devicesRef.current.length && !linksRef.current.length) return setMessage('The workspace is already empty.');
+    snap();
     setDevices([]);
     setLinks([]);
     setSessions({});
     setSelectedId(null);
     setPanelOpen(false);
     setPending(null);
-    setLog(INTRO);
     counters.current = { pc: 0, switch: 0, router: 0 };
-    setMessage('Workspace cleared.');
+    setLog(INTRO);
+    setView(0, 0, 1);
+    syncZoom();
+    setMessage('Workspace reset. Tap undo to bring it back.');
   };
 
-  const loadExample = () => {
-    const { w, h } = sizeRef.current;
-    const y = Math.max(60, h * 0.3);
-    const pc = (n, x, ip) => ({ id: `pc${n}`, kind: 'pc', name: `PC${n}`, x, y, ifaces: {}, ip, mask: '255.255.255.0' });
-    setDevices([
-      pc(1, w * 0.08, '192.168.1.2'),
-      { id: 'switch1', kind: 'switch', name: 'SW1', x: w / 2 - SIZE / 2, y: y + 90, ifaces: {} },
-      pc(2, w - w * 0.08 - SIZE, '192.168.1.3'),
-    ]);
-    setLinks([
-      { a: 'pc1', b: 'switch1', aPort: 'FastEthernet0', bPort: 'FastEthernet0/1' },
-      { a: 'pc2', b: 'switch1', aPort: 'FastEthernet0', bPort: 'FastEthernet0/2' },
-    ]);
-    counters.current = { pc: 2, switch: 1, router: 0 };
-    setSessions({});
-    setSelectedId(null);
-    setMessage('Example loaded. Choose the Ping tool, tap PC1 then PC2.');
-  };
-
-  // ----- cables -----
+  // ===================== cables =====================
   const connect = (fromId, toId) => {
     const a = devicesRef.current.find((d) => d.id === fromId);
     const b = devicesRef.current.find((d) => d.id === toId);
@@ -523,6 +716,7 @@ export default function PacketLab() {
     const bPort = firstFreePort(b, linksRef.current);
     if (!aPort) return setMessage(`${a.name} has no free port left.`);
     if (!bPort) return setMessage(`${b.name} has no free port left.`);
+    snap();
     setLinks([...linksRef.current, { a: a.id, b: b.id, aPort, bPort }]);
     setMessage(`Connected ${a.name} ${shortPort(aPort)} to ${b.name} ${shortPort(bPort)}.`);
   };
@@ -542,8 +736,9 @@ export default function PacketLab() {
       return !d || d.kind !== 'router' || !!d.ifaces[port]?.up;
     });
 
-  // ----- commands -----
+  // ===================== commands =====================
   const runBatch = (dev, cmds) => {
+    const before = currentDoc();
     let sess = defaultSession;
     let devs = devicesRef.current;
     let cur = dev;
@@ -556,6 +751,7 @@ export default function PacketLab() {
       out.push(...res.out);
       cur = devs.find((d) => d.id === dev.id) ?? cur;
     }
+    if (JSON.stringify(devs) !== JSON.stringify(before.devices)) pushHistory(before);
     setDevices(devs);
     setSessions((s) => ({ ...s, [dev.id]: sess }));
     return out;
@@ -579,6 +775,7 @@ export default function PacketLab() {
     const line = `${promptFor(dev, sess)} ${cmd}`;
     if (!cmd.trim()) return setLog((p) => [...p, line]);
     const res = runCommand(cmd, dev, sess, devices, links);
+    if (JSON.stringify(res.devices) !== JSON.stringify(devices)) snap();
     setDevices(res.devices);
     setSessions((s) => ({ ...s, [dev.id]: res.session }));
     setLog((p) => (res.clear ? [] : [...p, line, ...res.out]));
@@ -589,7 +786,7 @@ export default function PacketLab() {
     setInput('');
   };
 
-  // ----- ping with animated packet -----
+  // ===================== ping with an animated packet =====================
   const pathBetween = (srcId, dstId) => {
     const prev = { [srcId]: null };
     const q = [srcId];
@@ -629,6 +826,7 @@ export default function PacketLab() {
     if (!ip) return setMessage(`${dst.name} has no active IP address. Set one in its Config tab.`);
     exec(src, `ping ${ip}`);
     const r = pingCheck(src, ip, devices, links);
+    setPings((p) => [...p, { from: src.id, to: dst.id, ok: r.ok }].slice(-30));
     const ids = pathBetween(src.id, dst.id);
     if (ids) {
       const pts = ids.map((id) => center(devices.find((d) => d.id === id)));
@@ -638,14 +836,11 @@ export default function PacketLab() {
       const c = center(src);
       animatePacket([c, { x: c.x + 36, y: c.y }], false);
     }
-    setMessage(
-      r.ok
-        ? `Ping ${src.name} to ${dst.name}: reply received. Success!`
-        : `Ping ${src.name} to ${dst.name} failed. ${r.hint}`
-    );
+    if (r.ok) stats.award(['lab_ping', ...(ids && ids.length >= 3 ? ['lab_network'] : [])], { lab: expId });
+    setMessage(r.ok ? `Ping ${src.name} to ${dst.name}: reply received. Success!` : `Ping ${src.name} to ${dst.name} failed. ${r.hint}`);
   };
 
-  // ----- taps -----
+  // ===================== taps =====================
   const onTap = (id) => {
     if (tool === 'select') {
       setSelectedId(id);
@@ -655,7 +850,6 @@ export default function PacketLab() {
       return;
     }
     if (tool === 'delete') return deleteDevice(id);
-    // cable + ping both use "tap source, tap destination"
     if (!pending) {
       setPending(id);
       const d = devices.find((x) => x.id === id);
@@ -669,10 +863,196 @@ export default function PacketLab() {
     else sendPing(pending, id);
     setPending(null);
   };
-
   tapRef.current = onTap;
   cableEndRef.current = endCable;
 
+  // ===================== experiments =====================
+  const stepFlags = useMemo(() => {
+    if (!experiment.steps.length) return [];
+    const ctx = { devices, links, pings };
+    return experiment.steps.map((s) => {
+      try {
+        return !!s.test(ctx);
+      } catch {
+        return false;
+      }
+    });
+  }, [devices, links, pings, expId]);
+  const doneCount = stepFlags.filter(Boolean).length;
+  const nextStep = experiment.steps[stepFlags.findIndex((f) => !f)];
+
+  useEffect(() => {
+    if (!experiment.steps.length) return;
+    if (doneCount > prevDone.current) setMessage(`Step ${doneCount} of ${experiment.steps.length} complete!`);
+    prevDone.current = doneCount;
+    if (doneCount === experiment.steps.length && !expDone) {
+      setExpDone(true);
+      stats.award(experiment.awardKey, { lab: expId });
+      stats.log('lab_complete', { experiment: expId });
+      setMessage(`Experiment complete: ${experiment.title}! Save your project to keep it.`);
+    }
+  }, [doneCount, expId]);
+  useEffect(() => setHintOpen(false), [doneCount, expId]);
+
+  const startExperiment = (e) => {
+    const doc = e.start ? e.start() : { devices: [], links: [], counters: { pc: 0, switch: 0, router: 0 } };
+    loadWorkspace(doc, { exp: e.id, note: e.steps.length ? `Experiment: ${e.title}. Follow the steps at the top.` : 'Free build. Create anything you like.' });
+    stats.log('lab_start', { experiment: e.id });
+  };
+  const loadExample = () => {
+    loadWorkspace(
+      {
+        devices: [
+          { id: 'pc1', kind: 'pc', name: 'PC1', x: 30, y: 80, ifaces: {}, ip: '192.168.1.2', mask: '255.255.255.0' },
+          { id: 'switch1', kind: 'switch', name: 'SW1', x: 130, y: 190, ifaces: {} },
+          { id: 'pc2', kind: 'pc', name: 'PC2', x: 230, y: 80, ifaces: {}, ip: '192.168.1.3', mask: '255.255.255.0' },
+        ],
+        links: [
+          { a: 'pc1', b: 'switch1', aPort: 'FastEthernet0', bPort: 'FastEthernet0/1' },
+          { a: 'pc2', b: 'switch1', aPort: 'FastEthernet0', bPort: 'FastEthernet0/2' },
+        ],
+        counters: { pc: 2, switch: 1, router: 0 },
+      },
+      { note: 'Example loaded. Choose the Ping tool, tap PC1 then PC2.' }
+    );
+  };
+
+  // ===================== projects =====================
+  const refreshProjects = async () => {
+    if (!uid) return [];
+    setLoadingP(true);
+    setProjErr('');
+    try {
+      const list = await backend.listProjects(uid);
+      setProjects(list);
+      return list;
+    } catch {
+      setProjErr('Could not load your projects. Check your connection.');
+      return [];
+    } finally {
+      setLoadingP(false);
+    }
+  };
+  const openSheet = (name) => {
+    setSheet(name);
+    if (name === 'projects') refreshProjects();
+  };
+
+  const save = async ({ id, name, description, createdRaw, versions, asNew }) => {
+    const stateJson = JSON.stringify({ devices: devicesRef.current, links: linksRef.current, counters: counters.current });
+    const at = new Date().toISOString();
+    const nextVersions = [...(asNew ? [] : versions ?? []), { at, note: asNew ? 'First save' : 'Saved', stateJson }].slice(-10);
+    const saved = await backend.saveProject(uid, {
+      id: asNew ? null : id,
+      name,
+      description,
+      experiment: expId,
+      completed: expDone,
+      stateJson,
+      versions: nextVersions,
+      createdRaw: asNew ? null : createdRaw,
+    });
+    setProj({ id: saved.id, name: saved.name, description: saved.description, createdRaw: saved.createdRaw, versions: saved.versions });
+    setDirty(false);
+    stats.log('lab_save', { experiment: expId });
+    return saved;
+  };
+
+  const onSavePress = async () => {
+    if (!proj.id) return setForm({ mode: 'save' });
+    setSaving(true);
+    try {
+      await save({ ...proj });
+      setMessage(`Saved "${proj.name}".`);
+    } catch (e) {
+      setMessage('Could not save. Check your connection and try again.');
+    }
+    setSaving(false);
+  };
+
+  const onFormConfirm = async (name, description) => {
+    if (!name) return setFormErr('Please give your project a name.');
+    setSaving(true);
+    setFormErr('');
+    try {
+      if (form.mode === 'rename') {
+        const p = form.project;
+        const saved = await backend.saveProject(uid, { ...p, name, description, createdRaw: p.createdRaw });
+        if (proj.id === p.id) setProj((x) => ({ ...x, name: saved.name, description: saved.description, createdRaw: saved.createdRaw }));
+        await refreshProjects();
+      } else {
+        const list = projects.length ? projects : await refreshProjects();
+        if (list.length >= MAX_PROJECTS) {
+          setFormErr(`You can keep up to ${MAX_PROJECTS} projects. Delete one first.`);
+          setSaving(false);
+          return;
+        }
+        await save({ name, description, asNew: true });
+        setMessage(`Saved "${name}".`);
+      }
+      setForm(null);
+    } catch {
+      setFormErr('Could not save. Check your connection and try again.');
+    }
+    setSaving(false);
+  };
+
+  const openProject = (p) => {
+    try {
+      const doc = JSON.parse(p.stateJson);
+      loadWorkspace(doc, {
+        project: { id: p.id, name: p.name, description: p.description, createdRaw: p.createdRaw, versions: p.versions ?? [] },
+        exp: p.experiment ?? 'sandbox',
+        done: !!p.completed,
+        note: `Opened "${p.name}".`,
+      });
+      stats.log('lab_open', { experiment: p.experiment });
+    } catch {
+      setMessage('This project could not be opened.');
+    }
+  };
+  const duplicateProject = async (p) => {
+    try {
+      await backend.saveProject(uid, { ...p, id: null, createdRaw: null, name: `${p.name} (copy)`.slice(0, 60), completed: false, versions: [] });
+      await refreshProjects();
+    } catch {
+      setProjErr('Could not duplicate the project.');
+    }
+  };
+  const deleteProject = async (p) => {
+    try {
+      await backend.deleteProject(uid, p.id);
+      if (proj.id === p.id) {
+        setProj({ id: null, name: '', description: '', createdRaw: null, versions: [] });
+        setDirty(true);
+      }
+      await refreshProjects();
+    } catch {
+      setProjErr('Could not delete the project.');
+    }
+  };
+  const restoreVersion = (p, v) => {
+    try {
+      const doc = JSON.parse(v.stateJson);
+      if (proj.id !== p.id) {
+        // a version of another project: open that project with this version's content
+        loadWorkspace(doc, {
+          project: { id: p.id, name: p.name, description: p.description, createdRaw: p.createdRaw, versions: p.versions ?? [] },
+          exp: p.experiment ?? 'sandbox',
+          done: !!p.completed,
+        });
+      } else {
+        pushHistory(currentDoc());
+        applyDoc(doc);
+      }
+      setDirty(true);
+      setMessage('Version restored. Save to keep it' + (proj.id === p.id ? ', or undo to go back.' : '.'));
+    } catch {
+      setMessage('That version could not be restored.');
+    }
+  };
+
+  // ===================== render =====================
   const gridColor = dark ? '#1b2738' : '#dde5f0';
   const dragFrom = drag ? center(devices.find((d) => d.id === drag.from) ?? { x: 0, y: 0 }) : null;
 
@@ -680,93 +1060,146 @@ export default function PacketLab() {
     <View className="flex-1 bg-page dark:bg-page-dk" style={{ paddingTop: insets.top }}>
       {/* Top bar */}
       <View className="flex-row items-center justify-between px-4 pb-2 pt-3">
-        <View>
-          <Text className="text-xs font-bold uppercase tracking-[2px] text-orange">Simulator</Text>
-          <Text className="text-[22px] font-extrabold text-ink dark:text-ink-dk">Network Lab</Text>
+        <View className="flex-1 pr-2">
+          <Text className="text-xs font-bold uppercase tracking-[2px] text-orange">{experiment.id === 'sandbox' ? 'Simulator' : experiment.title}</Text>
+          <Text className="text-[20px] font-extrabold text-ink dark:text-ink-dk" numberOfLines={1}>
+            {proj.name || 'Untitled project'}
+            {dirty ? ' *' : ''}
+          </Text>
         </View>
-        <View className="flex-row gap-2">
-          <Pressable onPress={loadExample} className="flex-row items-center gap-1.5 rounded-full bg-[#6a5ae0] px-3.5 py-2 active:opacity-80">
-            <Ionicons name="flash" size={14} color="#fff" />
-            <Text className="text-xs font-bold text-white">Example</Text>
-          </Pressable>
-          <Pressable onPress={clearAll} className="h-9 w-9 items-center justify-center rounded-full bg-line active:scale-90 dark:bg-line-dk">
-            <Ionicons name="refresh" size={16} color="#8a96a3" />
-          </Pressable>
+        <View className="flex-row gap-1.5">
+          <HeaderBtn icon="arrow-undo" label="Undo" onPress={undo} disabled={hist.u === 0} />
+          <HeaderBtn icon="arrow-redo" label="Redo" onPress={redo} disabled={hist.r === 0} />
+          <HeaderBtn icon="save" label="Save" onPress={onSavePress} disabled={saving} dot={dirty} />
+          <HeaderBtn icon="folder-open" label="Projects" onPress={() => openSheet('projects')} />
+          <HeaderBtn icon="flask" label="Experiments" onPress={() => openSheet('experiments')} />
         </View>
       </View>
 
       {/* Workspace */}
       <View
+        ref={canvasRef}
+        {...bg.panHandlers}
         className="mx-3 flex-1 overflow-hidden rounded-3xl border border-line bg-[#eef3fa] dark:border-line-dk dark:bg-[#0f1823]"
         onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
         style={Platform.OS === 'web' ? { userSelect: 'none' } : null}
       >
-        <Grid w={size.w} h={size.h} color={gridColor} />
+        <Animated.View
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            width: WORLD.w,
+            height: WORLD.h,
+            transformOrigin: '0px 0px',
+            transform: [{ translateX: tx }, { translateY: ty }, { scale: sc }],
+          }}
+        >
+          <Grid w={WORLD.w} h={WORLD.h} color={gridColor} />
 
-        {links.map((l, i) => {
-          const a = devices.find((d) => d.id === l.a);
-          const b = devices.find((d) => d.id === l.b);
-          if (!a || !b) return null;
-          return (
-            <LinkView
-              key={`${l.a}-${l.b}-${i}`}
-              ax={a.x + SIZE / 2}
-              ay={a.y + SIZE / 2}
-              bx={b.x + SIZE / 2}
-              by={b.y + SIZE / 2}
-              up={linkUp(l)}
+          {links.map((l, i) => {
+            const a = devices.find((d) => d.id === l.a);
+            const b = devices.find((d) => d.id === l.b);
+            if (!a || !b) return null;
+            return <LinkView key={`${l.a}-${l.b}-${i}`} ax={a.x + SIZE / 2} ay={a.y + SIZE / 2} bx={b.x + SIZE / 2} by={b.y + SIZE / 2} up={linkUp(l)} />;
+          })}
+          {drag && dragFrom && <Cable a={dragFrom} b={drag.to} color="#6a5ae0" thick={3} />}
+
+          {devices.map((d) => (
+            <DeviceNode
+              key={d.id}
+              device={d}
+              tool={tool}
+              scaleRef={scaleRef}
+              selected={d.id === selectedId && panelOpen}
+              pending={d.id === pending}
+              onTap={tapProxy}
+              onMove={moveDevice}
+              onDragEnd={endDrag}
+              onCableDrag={onCableDrag}
+              onCableEnd={cableEndProxy}
             />
-          );
-        })}
-        {drag && dragFrom && <Cable a={dragFrom} b={drag.to} color="#6a5ae0" thick={3} />}
+          ))}
 
-        {devices.map((d) => (
-          <DeviceNode
-            key={d.id}
-            device={d}
-            tool={tool}
-            selected={d.id === selectedId && panelOpen}
-            pending={d.id === pending}
-            onTap={tapProxy}
-            onMove={moveDevice}
-            onDragEnd={endDrag}
-            onCableDrag={onCableDrag}
-            onCableEnd={cableEndProxy}
-          />
-        ))}
+          {pkt && (
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: Animated.subtract(pktPos.x, 15),
+                top: Animated.subtract(pktPos.y, 15),
+                width: 30,
+                height: 30,
+                borderRadius: 15,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: pkt.state === 'ok' ? '#10b981' : pkt.state === 'fail' ? '#ef4444' : '#fbbf24',
+                borderWidth: 2,
+                borderColor: '#fff',
+              }}
+            >
+              <Ionicons name={pkt.state === 'ok' ? 'checkmark' : pkt.state === 'fail' ? 'close' : 'mail'} size={16} color="#fff" />
+            </Animated.View>
+          )}
+        </Animated.View>
 
-        {/* animated packet */}
-        {pkt && (
-          <Animated.View
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              left: Animated.subtract(pktPos.x, 15),
-              top: Animated.subtract(pktPos.y, 15),
-              width: 30,
-              height: 30,
-              borderRadius: 15,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: pkt.state === 'ok' ? '#10b981' : pkt.state === 'fail' ? '#ef4444' : '#fbbf24',
-              borderWidth: 2,
-              borderColor: '#fff',
-            }}
-          >
-            <Ionicons name={pkt.state === 'ok' ? 'checkmark' : pkt.state === 'fail' ? 'close' : 'mail'} size={16} color="#fff" />
-          </Animated.View>
-        )}
-
-        {devices.length === 0 && (
+        {devices.length === 0 && expId === 'sandbox' && (
           <View pointerEvents="none" className="absolute inset-0 items-center justify-center px-10">
             <Ionicons name="git-network-outline" size={44} color="#8a96a3" />
             <Text className="mt-3 text-center text-base font-bold text-ink dark:text-ink-dk">Your workspace is empty</Text>
-            <Text className="mt-1 text-center text-[13px] text-muted">Tap Example, or add a PC, Switch or Router from the bar below.</Text>
+            <Text className="mt-1 text-center text-[13px] text-muted">Add a PC, Switch or Router from the bar below, or tap the flask for a guided experiment.</Text>
           </View>
         )}
 
-        {/* status pill */}
-        <View pointerEvents="none" className="absolute left-3 right-3 top-3 rounded-2xl bg-black/70 px-3 py-2">
+        {/* experiment card */}
+        {experiment.steps.length > 0 && (
+          <View className="absolute left-3 right-14 top-3 rounded-2xl bg-card/95 p-3 dark:bg-card-dk/95" style={{ shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, elevation: 4 }}>
+            <View className="mb-1.5 flex-row items-center justify-between">
+              <Text className="text-[11px] font-bold uppercase tracking-[1.5px]" style={{ color: experiment.color }}>
+                {experiment.title}  {doneCount}/{experiment.steps.length}
+              </Text>
+              <Pressable onPress={() => setExpId('sandbox')} hitSlop={8}>
+                <Text className="text-[11px] font-bold text-muted">Exit</Text>
+              </Pressable>
+            </View>
+            <View className="mb-2 flex-row gap-1">
+              {stepFlags.map((f, i) => (
+                <View key={i} className="h-1.5 flex-1 rounded-full" style={{ backgroundColor: f ? '#10b981' : '#8a96a340' }} />
+              ))}
+            </View>
+            {nextStep ? (
+              <>
+                <Text className="text-[13px] font-bold text-ink dark:text-ink-dk">{doneCount + 1}. {nextStep.title}</Text>
+                <Text className="mt-0.5 text-[12px] leading-[17px] text-muted">{nextStep.text}</Text>
+                {hintOpen ? (
+                  <Text className="mt-1.5 text-[12px] font-semibold text-amber-600">Hint: {nextStep.hint}</Text>
+                ) : (
+                  <Pressable onPress={() => setHintOpen(true)} className="mt-1.5 self-start flex-row items-center gap-1">
+                    <Ionicons name="bulb" size={13} color="#f59e0b" />
+                    <Text className="text-[12px] font-bold text-amber-600">Show hint</Text>
+                  </Pressable>
+                )}
+              </>
+            ) : (
+              <View className="flex-row items-center gap-2">
+                <Ionicons name="trophy" size={18} color="#10b981" />
+                <Text className="flex-1 text-[13px] font-bold text-ok dark:text-ok-dk">Experiment complete! +{experiment.xp} XP</Text>
+              </View>
+            )}
+          </View>
+        )}
+
+        {/* zoom controls */}
+        <View className="absolute right-3 top-3 gap-2">
+          <ZoomBtn icon="add" label="Zoom in" onPress={() => zoomBy(1.25)} />
+          <ZoomBtn icon="remove" label="Zoom out" onPress={() => zoomBy(0.8)} />
+          <ZoomBtn icon="scan" label="Fit all devices" onPress={fitView} />
+          <ZoomBtn icon="refresh" label="Reset workspace" onPress={clearAll} />
+          <Text className="text-center text-[10px] font-bold text-muted">{zoomPct}%</Text>
+        </View>
+
+        {/* status */}
+        <View pointerEvents="none" className="absolute bottom-3 left-3 right-3 rounded-2xl bg-black/70 px-3 py-2">
           <Text className="text-[12px] leading-4 text-white" numberOfLines={3}>{message}</Text>
         </View>
       </View>
@@ -790,11 +1223,14 @@ export default function PacketLab() {
           onApplyPc={applyPc}
           onApplyPort={applyPort}
           onRename={rename}
-          onRemoveLink={(i) => setLinks((p) => p.filter((_, idx) => idx !== i))}
+          onRemoveLink={(i) => {
+            snap();
+            setLinks((p) => p.filter((_, idx) => idx !== i));
+          }}
         />
       )}
 
-      {/* Device bar (like Packet Tracer's bottom palette) */}
+      {/* Device bar */}
       <View className="border-t border-line bg-card dark:border-line-dk dark:bg-card-dk" style={{ paddingBottom: 6 }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8, paddingVertical: 8, alignItems: 'center' }}>
           {['pc', 'switch', 'router'].map((k) => (
@@ -807,6 +1243,44 @@ export default function PacketLab() {
           <ToolBtn icon="trash" label="Delete" active={tool === 'delete'} danger onPress={() => changeTool('delete')} />
         </ScrollView>
       </View>
+
+      {/* Sheets */}
+      <ProjectsSheet
+        visible={sheet === 'projects'}
+        onClose={() => setSheet(null)}
+        projects={projects}
+        loading={loadingP}
+        currentId={proj.id}
+        dirty={dirty}
+        error={projErr}
+        onOpen={openProject}
+        onNew={() => loadWorkspace({ devices: [], links: [], counters: { pc: 0, switch: 0, router: 0 } }, { note: 'New project. Add devices from the bar below.' })}
+        onSaveAs={() => setForm({ mode: 'saveas' })}
+        onDuplicate={duplicateProject}
+        onRename={(p) => setForm({ mode: 'rename', project: p })}
+        onDelete={deleteProject}
+        onRestoreVersion={restoreVersion}
+      />
+      <ExperimentsSheet
+        visible={sheet === 'experiments'}
+        onClose={() => setSheet(null)}
+        current={expId}
+        awarded={stats.stats.awarded}
+        dirty={dirty}
+        onStart={startExperiment}
+        onExample={loadExample}
+      />
+      <ProjectForm
+        key={form ? `${form.mode}-${form.project?.id ?? 'new'}` : 'none'}
+        visible={!!form}
+        title={form?.mode === 'rename' ? 'Rename project' : form?.mode === 'saveas' ? 'Save as a new project' : 'Save project'}
+        initialName={form?.mode === 'rename' ? form.project.name : form?.mode === 'saveas' ? `${proj.name || 'Project'} copy`.slice(0, 60) : proj.name}
+        initialDesc={form?.mode === 'rename' ? form.project.description : proj.description}
+        busy={saving}
+        error={formErr}
+        onCancel={() => { setForm(null); setFormErr(''); }}
+        onConfirm={onFormConfirm}
+      />
     </View>
   );
 }

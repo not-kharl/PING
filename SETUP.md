@@ -72,3 +72,7 @@ Run once: `npx expo install expo-linear-gradient`
 - **Re-publish `firestore.rules`** again (attempt limits, exam results and the daily challenge).
 - The old "most missed questions" list in the Admin tab will stay empty until the next update, which rebuilds the admin dashboard on the new exam data.
 - To test the attempt limit quickly: start the same exam 3 times in a row. The 4th try should show a break message.
+
+## 10. Update 5: Lab
+- **Re-publish `firestore.rules`** (lab projects and experiment awards).
+- Test checklist: pinch with two fingers on empty space, drag a device while zoomed, undo / redo, save a project, reopen it, and start the "First ping" experiment from the flask button.

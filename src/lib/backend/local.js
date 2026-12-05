@@ -180,6 +180,47 @@ const local = {
   async saveProgress(id, data) {
     await AsyncStorage.setItem(progressKey(id), JSON.stringify(data));
   },
+  // ---- lab projects (saved on this device) ----
+  async listProjects(uid) {
+    const list = JSON.parse((await AsyncStorage.getItem(`ping.labs.${uid}`)) ?? '[]');
+    return list.sort((a, b) => b.updatedAt - a.updatedAt);
+  },
+  async saveProject(uid, p) {
+    const key = `ping.labs.${uid}`;
+    const list = JSON.parse((await AsyncStorage.getItem(key)) ?? '[]');
+    const now = Date.now();
+    const fields = {
+      name: p.name,
+      description: p.description ?? '',
+      experiment: p.experiment,
+      completed: !!p.completed,
+      stateJson: p.stateJson,
+      versions: p.versions ?? [],
+    };
+    let saved = null;
+    if (p.id) {
+      const i = list.findIndex((x) => x.id === p.id);
+      if (i >= 0) {
+        saved = { ...list[i], ...fields, updatedAt: now };
+        list[i] = saved;
+      }
+    }
+    if (!saved) {
+      saved = { id: Crypto.randomUUID(), uid, ...fields, createdAt: now, updatedAt: now, createdRaw: null };
+      list.push(saved);
+    }
+    await AsyncStorage.setItem(key, JSON.stringify(list));
+    return saved;
+  },
+  async deleteProject(uid, id) {
+    const key = `ping.labs.${uid}`;
+    const list = JSON.parse((await AsyncStorage.getItem(key)) ?? '[]');
+    await AsyncStorage.setItem(key, JSON.stringify(list.filter((x) => x.id !== id)));
+  },
+  async loadAllProjects() {
+    return [];
+  },
+
   // ---- exam attempts (limits are kept on this device) ----
   async getAttemptState(uid, quiz, level) {
     const raw = await AsyncStorage.getItem(`ping.attempt.${uid}.${quiz}.${level}`);

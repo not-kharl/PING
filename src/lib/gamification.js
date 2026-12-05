@@ -19,6 +19,9 @@ export const XP = {
   quiz_pass_i: 30, // passing the intermediate exam
   quiz_pass_a: 50, // passing the advanced exam
   quiz_perfect: 30,
+  lab_ex1: 30,
+  lab_ex2: 40,
+  lab_ex3: 50,
   lab_ping: 15,
   lab_network: 25,
 };
@@ -33,6 +36,9 @@ const LABELS = {
   quiz_pass_i: 'Intermediate exam passed',
   quiz_pass_a: 'Advanced exam passed',
   quiz_perfect: 'Perfect score',
+  lab_ex1: 'Experiment complete: First ping',
+  lab_ex2: 'Experiment complete: Two networks',
+  lab_ex3: 'Experiment complete: Fix the network',
   lab_ping: 'First successful ping',
   lab_network: 'Network built',
 };
@@ -52,6 +58,9 @@ export const AWARD_KEYS = [
   ...MODULE_IDS.map((i) => `quiz_perfect:${i}`),
   'lab_ping',
   'lab_network',
+  'lab_ex1',
+  'lab_ex2',
+  'lab_ex3',
 ];
 
 // ---- levels: level 2 at 60 XP, 3 at 240, 4 at 540, 5 at 960 ...
@@ -114,6 +123,7 @@ export function summarize(stats) {
     advPasses: count('quiz_pass_a'),
     challenges: stats.challenges ?? 0,
     perfects: count('quiz_perfect'),
+    labExperiments: keys.filter((k) => /^lab_ex\d$/.test(k)).length,
     labPing: keys.includes('lab_ping'),
     labNetwork: keys.includes('lab_network'),
     streak: stats.streak ?? 0,
@@ -138,6 +148,8 @@ export const BADGES = [
   { id: 'streak_7', title: 'Unstoppable', desc: '7-day learning streak', icon: 'rocket', color: '#ec4899', test: (s) => s.bestStreak >= 7 },
   { id: 'level_3', title: 'Rising Star', desc: 'Reach level 3', icon: 'trending-up', color: '#14b8a6', test: (s) => s.level >= 3 },
   { id: 'level_5', title: 'Network Pro', desc: 'Reach level 5', icon: 'ribbon', color: '#6a5ae0', test: (s) => s.level >= 5 },
+  { id: 'experimenter', title: 'Experimenter', desc: 'Complete a lab experiment', icon: 'flask', color: '#0ea5e9', test: (s) => s.labExperiments >= 1 },
+  { id: 'lab_master', title: 'Lab Master', desc: 'Complete all 3 experiments', icon: 'medal', color: '#f4511e', test: (s) => s.labExperiments >= 3 },
   { id: 'lab_rookie', title: 'Lab Rookie', desc: 'Send a successful ping', icon: 'paper-plane', color: '#0ea5e9', test: (s) => s.labPing },
   { id: 'architect', title: 'Architect', desc: 'Build a working network', icon: 'git-network', color: '#84cc16', test: (s) => s.labNetwork },
 ];

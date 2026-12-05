@@ -238,6 +238,42 @@ const cloud = {
   async saveProgress(id, data) {
     await setDoc(doc(db, 'learningProgress', id), { ...data, updatedAt: new Date().toISOString() });
   },
+  // ---- lab projects (collection "labProjects") ----
+  async listProjects(uid) {
+    const snap = await getDocs(query(collection(db, 'labProjects'), where('uid', '==', uid)));
+    return snap.docs
+      .map((d) => {
+        const x = d.data();
+        return { id: d.id, ...x, createdRaw: x.createdAt, createdAt: x.createdAt?.toMillis?.() ?? 0, updatedAt: x.updatedAt?.toMillis?.() ?? 0 };
+      })
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  },
+  async saveProject(uid, p) {
+    const base = {
+      uid,
+      name: p.name,
+      description: p.description ?? '',
+      experiment: p.experiment,
+      completed: !!p.completed,
+      stateJson: p.stateJson,
+      versions: p.versions ?? [],
+    };
+    if (!p.id) {
+      const ref = await addDoc(collection(db, 'labProjects'), { ...base, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      const created = (await getDoc(ref)).data()?.createdAt ?? null; // kept exactly, later saves must not change it
+      return { id: ref.id, ...base, createdRaw: created, createdAt: Date.now(), updatedAt: Date.now() };
+    }
+    await setDoc(doc(db, 'labProjects', p.id), { ...base, createdAt: p.createdRaw, updatedAt: serverTimestamp() });
+    return { id: p.id, ...base, createdRaw: p.createdRaw, createdAt: p.createdAt, updatedAt: Date.now() };
+  },
+  async deleteProject(uid, id) {
+    await deleteDoc(doc(db, 'labProjects', id));
+  },
+  async loadAllProjects() {
+    const snap = await getDocs(collection(db, 'labProjects'));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  },
+
   // ---- exam attempts: limit + cooldown, enforced again by firestore.rules ----
   async getAttemptState(uid, quiz, level) {
     const snap = await getDoc(doc(db, 'attemptStates', `${uid}_${quiz}_${level}`));

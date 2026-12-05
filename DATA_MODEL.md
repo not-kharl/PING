@@ -9,7 +9,7 @@ Spark (free) plan: no Cloud Functions. Protection comes from `firestore.rules`.
 | `learningProgress` | uid | lesson1..5, quiz1..5, scores, missed (wrong question numbers), packets | own student |
 | `achievements` | uid | `awarded` (award keys), `badges`, `days`, `streak`, `bestStreak`, `lastDay`, `dayStamp` | own student, validated by rules |
 | `activityLogs` | auto id | `{ uid, type, meta, createdAt }` append only | own student |
-| `labProjects` | auto id | saved lab projects (next update) | owner |
+| `labProjects` | auto id | saved lab projects: uid, name, description, experiment, completed, stateJson (workspace), versions (last 10 saves), createdAt, updatedAt | owner |
 | `modules`, `packets`, `quizzes` | id | content managed by admins (next updates) | admin |
 | `quizAttempts` | auto id | every finished exam: quiz, level, score, pct, passed, seconds, items (question id, answer, correct) | own student, create only |
 | `attemptStates` | `uid_quiz_level` | attempts used in the current window and the break start | own student, validated by rules |
@@ -18,7 +18,7 @@ Spark (free) plan: no Cloud Functions. Protection comes from `firestore.rules`.
 
 ## XP, levels and streaks
 - XP is **calculated**, not stored: sum of points of every award key + 5 per active day.
-- Award keys: `packet_done:<id>` for the 14 packets (10 each), `activity_packetflow` (15), `module_read:1..5` (20, when all packets of a module are done), `quiz_pass:1..5` (50, beginner exam), `quiz_pass_i:1..5` (30, intermediate), `quiz_pass_a:1..5` (50, advanced), `quiz_perfect:1..5` (30), `lab_ping` (15), `lab_network` (25).
+- Award keys: `packet_done:<id>` for the 14 packets (10 each), `activity_packetflow` (15), `module_read:1..5` (20, when all packets of a module are done), `quiz_pass:1..5` (50, beginner exam), `quiz_pass_i:1..5` (30, intermediate), `quiz_pass_a:1..5` (50, advanced), `quiz_perfect:1..5` (30), `lab_ping` (15), `lab_network` (25), `lab_ex1` (30), `lab_ex2` (40), `lab_ex3` (50).
 - Level = 1 + floor(sqrt(XP / 60)). Level 2 = 60 XP, 3 = 240, 4 = 540, 5 = 960.
 - Rules accept only these keys, never remove an award, and allow one new active day per 20 hours (server clock).
 - The same numbers live in `src/lib/gamification.js` (app) and `firestore.rules` (server). Change both together.
@@ -47,3 +47,10 @@ An admin is a user whose `users/{uid}.role` is `admin`. Students cannot set this
 
 ## Known limits (free plan)
 - Scores are sent by the app. The rules cap the attempts, the number of questions and the score range, but cannot recheck every answer. Real server-side grading needs Cloud Functions.
+
+## Lab (update 5)
+- Workspace is 1400 x 1000 units. Pinch to zoom (50% to 220%), drag empty space to pan, or use the + / - / fit buttons. Dragging devices works at any zoom.
+- Undo and redo keep the last 60 steps (add, delete, cable, move, config, CLI changes, reset). Reset can be undone.
+- A saved project keeps the whole workspace (`stateJson`: devices with their settings, cables, name counters). Each save adds a version (the last 10 are kept); old versions can be restored. Projects can be reopened, duplicated, renamed and deleted. Limit: 20 projects per student.
+- Experiments (`src/data/labs.js`): First ping (beginner), Two networks one router (intermediate), Fix the broken network (advanced). Each step is checked from the real workspace, with a hint on demand. Finishing gives XP and badges (Experimenter, Lab Master).
+- A successful ping gives `lab_ping`. A ping that crosses a switch or router gives `lab_network`.
