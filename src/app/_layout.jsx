@@ -60,6 +60,14 @@ function RootNav() {
           options={{ headerShown: false, animation: 'slide_from_right' }}
         />
         <Stack.Screen
+          name="packet/[id]"
+          options={{ headerShown: false, animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
+          name="packetflow"
+          options={{ headerShown: false, animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
           name="quiz/[id]"
           options={{ headerShown: false, animation: 'slide_from_right' }}
         />

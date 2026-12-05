@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Tabs, useRouter } from 'expo-router';
+import { Tabs, router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND } from '../../components/ui';
@@ -15,7 +15,7 @@ const TAB = {
   playground: ['construct', 'construct-outline', 'Lab'],
   index: ['book', 'book-outline', 'Modules'],
   quizzes: ['help-circle', 'help-circle-outline', 'Quiz'],
-  packets: ['paper-plane', 'paper-plane-outline', 'Packets'],
+  packets: ['cube', 'cube-outline', 'Packets'],
   profile: ['person', 'person-outline', 'Profile'],
   admin: ['shield-checkmark', 'shield-checkmark-outline', 'Admin'],
 };
@@ -23,23 +23,8 @@ const TAB = {
 // Our own tab bar: icons are drawn directly, so they can never come out empty
 function TabBar({ state, descriptors, navigation }) {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const { dark } = useTheme();
   const idle = dark ? '#8a96a3' : '#7b8794';
-
-  const handlePress = (route, focused) => {
-    // Prefer the per-route navigation object; fall back to the prop.
-    const nav = descriptors[route.key]?.navigation ?? navigation;
-
-    if (nav?.emit) {
-      const e = nav.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-      if (!focused && !e?.defaultPrevented) nav.navigate(route.name, route.params);
-      return;
-    }
-
-    // Last resort if no navigation object is available at all.
-    if (!focused) router.navigate(route.name === 'index' ? '/' : `/${route.name}`);
-  };
 
   return (
     <View
@@ -56,7 +41,20 @@ function TabBar({ state, descriptors, navigation }) {
             key={route.key}
             accessibilityRole="button"
             accessibilityState={focused ? { selected: true } : {}}
-            onPress={() => handlePress(route, focused)}
+            onPress={() => {
+              const e = navigation?.emit?.({
+                type: 'tabPress',
+                target: route.key,
+                canPreventDefault: true,
+              });
+              if (!focused && !e?.defaultPrevented) {
+                if (navigation?.navigate) {
+                  navigation.navigate(route.name, route.params);
+                } else {
+                  router.navigate(route.name === 'index' ? '/' : `/${route.name}`);
+                }
+              }
+            }}
             className="flex-1 items-center active:opacity-70"
           >
             <View

@@ -1,30 +1,29 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import PacketRow from '../../components/PacketRow';
 import Reference from '../../components/Reference';
-import { FadeIn, GradientButton, GradientHeader, styleFor } from '../../components/ui';
+import { FadeIn, GradientButton, GradientHeader, ProgressBar, styleFor } from '../../components/ui';
 import { lessons } from '../../data/lessons';
+import { LEVEL_COLOR, MODULE_META, moduleMinutes, packetsOf } from '../../data/packets';
+import { quizzes } from '../../data/quizzes';
+import { useAuth } from '../../lib/auth';
+import { isModuleDone, isModuleUnlocked, isPacketDone, moduleProgress, packetRoute } from '../../lib/learning';
 import { useProgress } from '../../lib/progress';
-import { useStats } from '../../lib/stats';
 import { useTheme } from '../../theme';
 
-export default function LessonDetail() {
+const Card = ({ children }) => (
+  <View className="mb-3 rounded-3xl border border-line bg-card p-5 dark:border-line-dk dark:bg-card-dk">{children}</View>
+);
+
+export default function ModuleScreen() {
   useTheme();
   const { id } = useLocalSearchParams();
   const lesson = lessons.find((l) => l.id === id);
-  const { ready, mark } = useProgress();
-  const stats = useStats();
-
-  // Count the module as viewed (this unlocks its quiz)
-  useEffect(() => {
-    if (ready && lesson) mark(`lesson${lesson.id}`);
-  }, [ready, lesson?.id]);
-
-  // XP for reading the module (given once per module)
-  useEffect(() => {
-    if (stats.ready && lesson) stats.award(`module_read:${lesson.id}`);
-  }, [stats.ready, lesson?.id]);
+  const { user } = useAuth();
+  const { data, ready } = useProgress();
+  const [note, setNote] = useState('');
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -36,8 +35,16 @@ export default function LessonDetail() {
       </View>
     );
 
+  const admin = user?.role === 'admin';
+  const meta = MODULE_META[lesson.id];
   const s = styleFor(lesson.id);
   const title = lesson.title.replace(/^Module \d+\s*-\s*/, '');
+  const list = packetsOf(lesson.id);
+  const prog = moduleProgress(data, lesson.id);
+  const locked = ready && !isModuleUnlocked(data, lesson.id, admin);
+  const finished = isModuleDone(data, lesson.id);
+  const quiz = quizzes.find((q) => q.lessonId === lesson.id);
+  const nextUp = list.find((p) => !isPacketDone(data, p.id));
 
   return (
     <ScrollView className="flex-1 bg-page dark:bg-page-dk" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
@@ -59,42 +66,86 @@ export default function LessonDetail() {
 
       <View className="-mt-7 px-4">
         <FadeIn>
-          <View className="mb-4 rounded-3xl border border-line bg-card p-5 dark:border-line-dk dark:bg-card-dk">
-            <Text className="mb-1 text-xs font-bold uppercase tracking-[2px]" style={{ color: s.color }}>
-              What you will learn
-            </Text>
-            <Text className="text-[15px] leading-6 text-ink dark:text-ink-dk">{lesson.topic}</Text>
-            {lesson.interactive && (
+          <Card>
+            <View className="mb-3 flex-row flex-wrap items-center gap-2">
+              <View className="rounded-full px-3 py-1" style={{ backgroundColor: `${LEVEL_COLOR[meta.level]}22` }}>
+                <Text className="text-[11px] font-bold" style={{ color: LEVEL_COLOR[meta.level] }}>{meta.level}</Text>
+              </View>
+              <View className="flex-row items-center gap-1 rounded-full bg-line px-3 py-1 dark:bg-line-dk">
+                <Ionicons name="time-outline" size={12} color="#8a96a3" />
+                <Text className="text-[11px] font-semibold text-muted">{moduleMinutes(lesson.id)} min</Text>
+              </View>
+              <View className="flex-row items-center gap-1 rounded-full bg-line px-3 py-1 dark:bg-line-dk">
+                <Ionicons name="cube-outline" size={12} color="#8a96a3" />
+                <Text className="text-[11px] font-semibold text-muted">{list.length} packets</Text>
+              </View>
+            </View>
+            <View className="mb-1.5 flex-row justify-between">
+              <Text className="text-xs font-bold uppercase tracking-[1.5px] text-muted">Progress</Text>
+              <Text className="text-xs font-bold text-ink dark:text-ink-dk">{prog.done}/{prog.total} packets</Text>
+            </View>
+            <ProgressBar value={prog.pct} color={s.color} height={10} />
+            {locked ? (
+              <View className="mt-4 flex-row items-center gap-2 rounded-2xl bg-red-500/10 p-3">
+                <Ionicons name="lock-closed" size={16} color="#ef4444" />
+                <Text className="flex-1 text-[13px] text-danger dark:text-danger-dk">Finish Module {Number(lesson.id) - 1} first to unlock this module.</Text>
+              </View>
+            ) : (
               <View className="mt-4">
+                {nextUp ? (
+                  <GradientButton label={prog.done ? `CONTINUE: PACKET ${nextUp.id}` : `START PACKET ${nextUp.id}`} icon="play" onPress={() => router.push(packetRoute(nextUp.id))} />
+                ) : quiz ? (
+                  <GradientButton label={`TAKE QUIZ ${quiz.id}`} icon="help-circle" onPress={() => router.push({ pathname: '/quiz/[id]', params: { id: quiz.id } })} />
+                ) : null}
+              </View>
+            )}
+          </Card>
+        </FadeIn>
+
+        <FadeIn delay={60}>
+          <Card>
+            <Text className="mb-3 text-xs font-bold uppercase tracking-[2px]" style={{ color: s.color }}>Learning objectives</Text>
+            {meta.objectives.map((o) => (
+              <View key={o} className="mb-2 flex-row gap-2.5">
+                <Ionicons name="radio-button-on" size={16} color={s.color} style={{ marginTop: 2 }} />
+                <Text className="flex-1 text-[14px] leading-5 text-ink dark:text-ink-dk">{o}</Text>
+              </View>
+            ))}
+            <Text className="mb-2 mt-3 text-xs font-bold uppercase tracking-[2px] text-muted">After this module</Text>
+            {meta.outcomes.map((o) => (
+              <View key={o} className="mb-1.5 flex-row gap-2.5">
+                <Ionicons name="checkmark-circle-outline" size={16} color="#10b981" style={{ marginTop: 2 }} />
+                <Text className="flex-1 text-[14px] leading-5 text-ink dark:text-ink-dk">{o}</Text>
+              </View>
+            ))}
+            {lesson.interactive && (
+              <View className="mt-3">
                 <GradientButton label="OPEN THE LAB" icon="construct" onPress={() => router.navigate('/playground')} />
               </View>
             )}
-          </View>
+          </Card>
         </FadeIn>
 
-        {lesson.sections.map((sec, i) => (
-          <FadeIn key={sec.heading} delay={80 + i * 60}>
-            <View className="mb-3 rounded-3xl border border-line bg-card p-5 dark:border-line-dk dark:bg-card-dk">
-              <View className="mb-2 flex-row items-center gap-3">
-                <View className="h-8 w-8 items-center justify-center rounded-full" style={{ backgroundColor: `${s.color}22` }}>
-                  <Text className="text-[13px] font-extrabold" style={{ color: s.color }}>{i + 1}</Text>
-                </View>
-                <Text className="flex-1 text-[16px] font-bold text-ink dark:text-ink-dk">{sec.heading}</Text>
-              </View>
-              <Text className="text-[15px] leading-6 text-ink/90 dark:text-ink-dk/90">{sec.body}</Text>
-            </View>
+        <Text className="mb-3 mt-1 text-xs font-bold uppercase tracking-[2px] text-muted">Packets</Text>
+        {!!note && <Text className="mb-2 text-[13px] text-danger dark:text-danger-dk">{note}</Text>}
+        {list.map((p, i) => (
+          <FadeIn key={p.id} delay={100 + i * 50}>
+            <PacketRow
+              packet={p}
+              done={isPacketDone(data, p.id)}
+              locked={locked}
+              started={(data.packets?.[p.id]?.opens ?? 0) > 0}
+              onPress={() => (locked ? setNote(`Finish Module ${Number(lesson.id) - 1} first.`) : router.push(packetRoute(p.id)))}
+            />
           </FadeIn>
         ))}
 
-        {lesson.fromReference && (
-          <View className="mb-3">
+        {finished && lesson.fromReference && (
+          <View className="mt-3">
+            <Text className="mb-3 text-xs font-bold uppercase tracking-[2px] text-muted">Quick reference</Text>
             <Reference />
           </View>
         )}
-
-        <View className="mt-2">
-          <GradientButton label="DONE - BACK TO MODULES" icon="checkmark-circle" onPress={back} />
-        </View>
       </View>
     </ScrollView>
   );

@@ -62,3 +62,8 @@ Run once: `npx expo install expo-linear-gradient`
 - New collections appear by themselves when a student uses the app: `achievements` (XP, streak, badges) and `activityLogs`.
 - See `DATA_MODEL.md` for every collection and the XP rules.
 - Making another developer an admin: create the account in Authentication, then add `users/{uid}` with `role = admin` (same fields as the first admin).
+
+## 8. Update 3: Modules and Packets
+- **Re-publish `firestore.rules` again** (new award keys for packets).
+- Opening a module no longer completes it. A student finishes a module by finishing all its packets, then its quiz unlocks and the next module opens.
+- Test accounts that already had a module marked as read keep it as done.

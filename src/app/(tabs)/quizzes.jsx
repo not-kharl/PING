@@ -55,7 +55,7 @@ export default function QuizzesTab() {
             <FadeIn key={item.id} delay={80 + i * 60}>
               <Pressable
                 onPress={() => {
-                  if (!open) return setNote(`Quiz ${item.id} is locked. Open Module ${item.lessonId} in the Modules tab first.`);
+                  if (!open) return setNote(`Quiz ${item.id} is locked. Finish all packets of Module ${item.lessonId} first.`);
                   setNote('');
                   router.push({ pathname: '/quiz/[id]', params: { id: item.id } });
                 }}
@@ -78,7 +78,7 @@ export default function QuizzesTab() {
                   </View>
                 </View>
                 <View className="mt-3 flex-row items-center justify-between">
-                  <Chip tone={!open ? 'locked' : done ? 'ok' : 'todo'} label={!open ? `Read Module ${item.lessonId} first` : done ? 'Passed' : best ? 'Try again' : 'Ready to start'} />
+                  <Chip tone={!open ? 'locked' : done ? 'ok' : 'todo'} label={!open ? `Finish Module ${item.lessonId} first` : done ? 'Passed' : best ? 'Try again' : 'Ready to start'} />
                   {!!best && (
                     <Text className="text-[13px] font-bold text-ink dark:text-ink-dk">
                       {best.score}/{best.total}

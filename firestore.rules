@@ -39,7 +39,7 @@ service cloud.firestore {
     match /learningProgress/{uid} {
       allow read: if me(uid) || isAdmin();
       allow write: if me(uid)
-                   && request.resource.data.keys().hasOnly(['lesson1', 'lesson2', 'lesson3', 'lesson4', 'lesson5', 'quiz1', 'quiz2', 'quiz3', 'quiz4', 'quiz5', 'scores', 'missed', 'packets', 'updatedAt']);
+                   && request.resource.data.keys().hasOnly(['lesson1', 'lesson2', 'lesson3', 'lesson4', 'lesson5', 'quiz1', 'quiz2', 'quiz3', 'quiz4', 'quiz5', 'scores', 'missed', 'packets', 'updatedAt', 'last']);
       allow delete: if isAdmin();
     }
 
@@ -47,8 +47,8 @@ service cloud.firestore {
     // XP is NOT stored. It is calculated from the award keys below, and only these keys
     // are accepted, so a student cannot invent extra XP. A new "active day" can only be
     // added once every 20 hours (checked with the server clock).
-    function awardKeys() { return ['module_read:1', 'module_read:2', 'module_read:3', 'module_read:4', 'module_read:5', 'quiz_pass:1', 'quiz_pass:2', 'quiz_pass:3', 'quiz_pass:4', 'quiz_pass:5', 'quiz_perfect:1', 'quiz_perfect:2', 'quiz_perfect:3', 'quiz_perfect:4', 'quiz_perfect:5', 'lab_ping', 'lab_network']; }
-    function badgeIds() { return ['first_steps', 'bookworm', 'quiz_passer', 'perfectionist', 'quiz_master', 'streak_3', 'streak_7', 'level_3', 'level_5', 'lab_rookie', 'architect']; }
+    function awardKeys() { return ['packet_done:1.1', 'packet_done:1.2', 'packet_done:1.3', 'packet_done:2.1', 'packet_done:2.2', 'packet_done:3.1', 'packet_done:3.2', 'packet_done:4.1', 'packet_done:4.2', 'packet_done:4.3', 'packet_done:5.1', 'packet_done:5.2', 'packet_done:5.3', 'packet_done:5.4', 'activity_packetflow', 'module_read:1', 'module_read:2', 'module_read:3', 'module_read:4', 'module_read:5', 'quiz_pass:1', 'quiz_pass:2', 'quiz_pass:3', 'quiz_pass:4', 'quiz_pass:5', 'quiz_perfect:1', 'quiz_perfect:2', 'quiz_perfect:3', 'quiz_perfect:4', 'quiz_perfect:5', 'lab_ping', 'lab_network']; }
+    function badgeIds() { return ['packet_rookie', 'packet_master', 'flow_explorer', 'first_steps', 'bookworm', 'quiz_passer', 'perfectionist', 'quiz_master', 'streak_3', 'streak_7', 'level_3', 'level_5', 'lab_rookie', 'architect']; }
     function statsShape(d) {
       return d.keys().hasOnly(['awarded', 'badges', 'days', 'streak', 'bestStreak', 'lastDay', 'dayStamp', 'updatedAt'])
           && d.awarded.keys().hasOnly(awardKeys())

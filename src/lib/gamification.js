@@ -6,10 +6,14 @@
 //   Firestore rules only accept a fixed list of award keys, one per achievement,
 //   and only one new "active day" per 20 hours, so XP cannot be inflated.
 
+import { PACKET_IDS } from '../data/packets';
+
 export const MODULE_IDS = ['1', '2', '3', '4', '5'];
 
 // points for each kind of award. Keys look like "module_read:3" or "lab_ping"
 export const XP = {
+  packet_done: 10,
+  activity_packetflow: 15,
   module_read: 20,
   quiz_pass: 50,
   quiz_perfect: 30,
@@ -19,7 +23,9 @@ export const XP = {
 export const XP_PER_DAY = 5;
 
 const LABELS = {
-  module_read: 'Module read',
+  packet_done: 'Packet completed',
+  activity_packetflow: 'Packet Flow demo finished',
+  module_read: 'Module completed',
   quiz_pass: 'Quiz passed',
   quiz_perfect: 'Perfect score',
   lab_ping: 'First successful ping',
@@ -32,6 +38,8 @@ export const awardLabel = (key) => LABELS[awardType(key)] ?? 'Achievement';
 
 // every award key the app can give (firestore.rules uses the same list)
 export const AWARD_KEYS = [
+  ...PACKET_IDS.map((i) => `packet_done:${i}`),
+  'activity_packetflow',
   ...MODULE_IDS.map((i) => `module_read:${i}`),
   ...MODULE_IDS.map((i) => `quiz_pass:${i}`),
   ...MODULE_IDS.map((i) => `quiz_perfect:${i}`),
@@ -89,6 +97,8 @@ export function summarize(stats) {
     levelFrom: from,
     levelTo: to,
     levelPct: Math.round(((xp - from) / (to - from)) * 100),
+    packetsDone: count('packet_done'),
+    flowDone: keys.includes('activity_packetflow'),
     modulesRead: count('module_read'),
     quizzesPassed: count('quiz_pass'),
     perfects: count('quiz_perfect'),
@@ -101,8 +111,11 @@ export function summarize(stats) {
 
 // ---- badges
 export const BADGES = [
-  { id: 'first_steps', title: 'First Steps', desc: 'Read your first module', icon: 'footsteps', color: '#3b82f6', test: (s) => s.modulesRead >= 1 },
-  { id: 'bookworm', title: 'Bookworm', desc: 'Read all 5 modules', icon: 'library', color: '#8b5cf6', test: (s) => s.modulesRead >= MODULE_IDS.length },
+  { id: 'packet_rookie', title: 'Packet Rookie', desc: 'Complete your first packet', icon: 'cube', color: '#0ea5e9', test: (s) => s.packetsDone >= 1 },
+  { id: 'packet_master', title: 'Packet Master', desc: 'Complete every packet', icon: 'layers', color: '#8b5cf6', test: (s) => s.packetsDone >= PACKET_IDS.length },
+  { id: 'flow_explorer', title: 'Flow Explorer', desc: 'Finish the Packet Flow demo', icon: 'paper-plane', color: '#14b8a6', test: (s) => s.flowDone },
+  { id: 'first_steps', title: 'First Steps', desc: 'Complete your first module', icon: 'footsteps', color: '#3b82f6', test: (s) => s.modulesRead >= 1 },
+  { id: 'bookworm', title: 'Bookworm', desc: 'Complete all 5 modules', icon: 'library', color: '#8b5cf6', test: (s) => s.modulesRead >= MODULE_IDS.length },
   { id: 'quiz_passer', title: 'Quiz Passer', desc: 'Pass your first quiz', icon: 'checkmark-done', color: '#10b981', test: (s) => s.quizzesPassed >= 1 },
   { id: 'perfectionist', title: 'Perfectionist', desc: 'Get a perfect quiz score', icon: 'star', color: '#f59e0b', test: (s) => s.perfects >= 1 },
   { id: 'quiz_master', title: 'Quiz Master', desc: 'Pass all 5 quizzes', icon: 'trophy', color: '#f4511e', test: (s) => s.quizzesPassed >= MODULE_IDS.length },

@@ -35,7 +35,7 @@ const PDU_COLOR = {
   Bits: '#555555',
 };
 
-export default function PacketFlow() {
+export default function PacketFlow({ onFinish }) {
   useTheme();
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -49,6 +49,11 @@ export default function PacketFlow() {
       duration: 600,
       useNativeDriver: false,
     }).start();
+  }, [step]);
+
+  // reaching the last step counts as finishing the demo
+  useEffect(() => {
+    if (step === STEPS.length - 1) onFinish?.();
   }, [step]);
 
   useEffect(() => {

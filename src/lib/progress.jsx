@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import { useAuth } from './auth';
+import { packetsOf } from '../data/packets';
 import backend from './backend';
 
 // 5 modules: each has a lesson and a quiz, worth 10% each
@@ -21,6 +22,8 @@ const EMPTY = {
   ...Object.fromEntries(KEYS.map((k) => [k, false])),
   scores: {},
   missed: {},
+  packets: {}, // { '1.1': { done, opens, misses } }
+  last: null, // { module, packet } = where the student left off
 };
 
 const ProgressContext = createContext(null);
@@ -102,6 +105,49 @@ export function ProgressProvider({ children }) {
     [commit]
   );
 
+  // Opening a packet: remember where the student is and how often they come back
+  const touchPacket = useCallback(
+    (moduleId, packetId) => {
+      if (!readyRef.current) return;
+      const cur = ref.current.packets?.[packetId] ?? {};
+      commit({
+        ...ref.current,
+        packets: { ...ref.current.packets, [packetId]: { ...cur, opens: (cur.opens ?? 0) + 1 } },
+        last: { module: moduleId, packet: packetId },
+      });
+    },
+    [commit]
+  );
+
+  // A wrong answer on a packet's knowledge check
+  const recordMiss = useCallback(
+    (packetId) => {
+      if (!readyRef.current) return;
+      const cur = ref.current.packets?.[packetId] ?? {};
+      commit({
+        ...ref.current,
+        packets: { ...ref.current.packets, [packetId]: { ...cur, misses: (cur.misses ?? 0) + 1 } },
+      });
+    },
+    [commit]
+  );
+
+  // Finishing a packet. When it was the last one of its module, the module is marked done
+  // (this is what unlocks the quiz and the next module). Returns { moduleDone }.
+  const completePacket = useCallback(
+    (moduleId, packetId) => {
+      if (!readyRef.current) return { moduleDone: false };
+      const cur = ref.current.packets?.[packetId] ?? {};
+      const packets = { ...ref.current.packets, [packetId]: { ...cur, done: true } };
+      const moduleDone = packetsOf(moduleId).every((p) => packets[p.id]?.done);
+      const next = { ...ref.current, packets };
+      if (moduleDone) next[`lesson${moduleId}`] = true;
+      commit(next);
+      return { moduleDone };
+    },
+    [commit]
+  );
+
   const done = KEYS.filter((k) => data[k]).length;
   const percent = Math.round((done / KEYS.length) * 100);
   
@@ -110,7 +156,7 @@ export function ProgressProvider({ children }) {
 
   return (
     <ProgressContext.Provider
-      value={{ data, ready, percent, mark, saveScore, isUnlocked }}
+      value={{ data, ready, percent, mark, saveScore, isUnlocked, touchPacket, recordMiss, completePacket }}
     >
       {children}
     </ProgressContext.Provider>

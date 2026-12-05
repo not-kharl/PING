@@ -122,26 +122,27 @@ export function StatsProvider({ children }) {
     };
   }, [uid, persist]);
 
-  // Give a reward once. Returns true if it was new.
+  // Give rewards once. Accepts one key or a list. Returns true if anything was new.
   const award = useCallback(
-    (key, meta = {}) => {
-      if (!readyRef.current || !AWARD_KEYS.includes(key)) return false;
+    (keys, meta = {}) => {
+      if (!readyRef.current) return false;
       const cur = ref.current;
-      if (cur.awarded[key]) return false;
+      const list = [].concat(keys).filter((k) => AWARD_KEYS.includes(k) && !cur.awarded[k]);
+      if (!list.length) return false;
 
       const before = summarize(cur);
-      let next = { ...cur, awarded: { ...cur.awarded, [key]: true } };
+      let next = { ...cur, awarded: { ...cur.awarded, ...Object.fromEntries(list.map((k) => [k, true])) } };
       const earned = newBadges(next);
       if (earned.length) next = { ...next, badges: { ...next.badges, ...Object.fromEntries(earned.map((b) => [b.id, true])) } };
       const after = summarize(next);
 
-      const lines = [{ icon: 'flash', color: '#fbbf24', text: `+${awardPoints(key)} XP  ${awardLabel(key)}` }];
+      const lines = list.map((k) => ({ icon: 'flash', color: '#fbbf24', text: `+${awardPoints(k)} XP  ${awardLabel(k)}` }));
       if (after.level > before.level) lines.push({ icon: 'arrow-up-circle', color: '#10b981', text: `Level up! You are now level ${after.level}` });
       earned.forEach((b) => lines.push({ icon: b.icon, color: b.color, text: `Badge unlocked: ${b.title}` }));
       setToast({ id: Date.now(), lines });
 
       persist(next);
-      if (uid) backend.logActivity(uid, { type: 'award', meta: { key, ...meta } }).catch(() => {});
+      if (uid) list.forEach((key) => backend.logActivity(uid, { type: 'award', meta: { key, ...meta } }).catch(() => {}));
       return true;
     },
     [persist, uid]

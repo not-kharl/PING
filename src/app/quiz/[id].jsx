@@ -53,7 +53,7 @@ export default function QuizScreen() {
       <Message
         icon="lock-closed"
         title="This quiz is locked"
-        text={`Read Module ${quiz.lessonId} first, then come back to take the quiz.`}
+        text={`Finish all packets of Module ${quiz.lessonId} first, then come back to take the quiz.`}
         button={<GradientButton label={`GO TO MODULE ${quiz.lessonId}`} icon="book" onPress={() => router.replace({ pathname: '/lesson/[id]', params: { id: quiz.lessonId } })} />}
       />
     );
