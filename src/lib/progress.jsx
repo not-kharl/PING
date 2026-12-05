@@ -24,6 +24,8 @@ const EMPTY = {
   missed: {},
   packets: {}, // { '1.1': { done, opens, misses } }
   last: null, // { module, packet } = where the student left off
+  levels: {}, // best % per quiz and difficulty: { '1': { beginner: 80 } }
+  qmiss: {}, // questions missed and not yet answered right: { '1b3': 2 }
 };
 
 const ProgressContext = createContext(null);
@@ -148,6 +150,26 @@ export function ProgressProvider({ children }) {
     [commit]
   );
 
+  // Save the result of an exam: best % per difficulty, and which questions need more practice
+  const recordExam = useCallback(
+    (quizId, level, score, total, missedIds, correctIds) => {
+      if (!readyRef.current) return;
+      const pct = Math.round((score / total) * 100);
+      const cur = ref.current;
+      const levels = { ...(cur.levels ?? {}), [quizId]: { ...(cur.levels?.[quizId] ?? {}), [level]: Math.max(pct, cur.levels?.[quizId]?.[level] ?? 0) } };
+      const qmiss = { ...(cur.qmiss ?? {}) };
+      missedIds.forEach((id) => (qmiss[id] = (qmiss[id] ?? 0) + 1));
+      correctIds.forEach((id) => {
+        if (qmiss[id]) qmiss[id] -= 1;
+        if (qmiss[id] <= 0) delete qmiss[id];
+      });
+      const best = cur.scores?.[quizId];
+      const scores = !best || (best.score / best.total) * 100 < pct ? { ...cur.scores, [quizId]: { score, total } } : cur.scores;
+      commit({ ...cur, levels, qmiss, scores });
+    },
+    [commit]
+  );
+
   const done = KEYS.filter((k) => data[k]).length;
   const percent = Math.round((done / KEYS.length) * 100);
   
@@ -156,7 +178,7 @@ export function ProgressProvider({ children }) {
 
   return (
     <ProgressContext.Provider
-      value={{ data, ready, percent, mark, saveScore, isUnlocked, touchPacket, recordMiss, completePacket }}
+      value={{ data, ready, percent, mark, saveScore, isUnlocked, touchPacket, recordMiss, completePacket, recordExam }}
     >
       {children}
     </ProgressContext.Provider>

@@ -64,6 +64,10 @@ function RootNav() {
           options={{ headerShown: false, animation: 'slide_from_right' }}
         />
         <Stack.Screen
+          name="daily"
+          options={{ headerShown: false, animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
           name="packetflow"
           options={{ headerShown: false, animation: 'slide_from_right' }}
         />

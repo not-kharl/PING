@@ -39,7 +39,7 @@ service cloud.firestore {
     match /learningProgress/{uid} {
       allow read: if me(uid) || isAdmin();
       allow write: if me(uid)
-                   && request.resource.data.keys().hasOnly(['lesson1', 'lesson2', 'lesson3', 'lesson4', 'lesson5', 'quiz1', 'quiz2', 'quiz3', 'quiz4', 'quiz5', 'scores', 'missed', 'packets', 'updatedAt', 'last']);
+                   && request.resource.data.keys().hasOnly(['lesson1', 'lesson2', 'lesson3', 'lesson4', 'lesson5', 'quiz1', 'quiz2', 'quiz3', 'quiz4', 'quiz5', 'scores', 'missed', 'packets', 'updatedAt', 'last', 'levels', 'qmiss']);
       allow delete: if isAdmin();
     }
 
@@ -47,10 +47,10 @@ service cloud.firestore {
     // XP is NOT stored. It is calculated from the award keys below, and only these keys
     // are accepted, so a student cannot invent extra XP. A new "active day" can only be
     // added once every 20 hours (checked with the server clock).
-    function awardKeys() { return ['packet_done:1.1', 'packet_done:1.2', 'packet_done:1.3', 'packet_done:2.1', 'packet_done:2.2', 'packet_done:3.1', 'packet_done:3.2', 'packet_done:4.1', 'packet_done:4.2', 'packet_done:4.3', 'packet_done:5.1', 'packet_done:5.2', 'packet_done:5.3', 'packet_done:5.4', 'activity_packetflow', 'module_read:1', 'module_read:2', 'module_read:3', 'module_read:4', 'module_read:5', 'quiz_pass:1', 'quiz_pass:2', 'quiz_pass:3', 'quiz_pass:4', 'quiz_pass:5', 'quiz_perfect:1', 'quiz_perfect:2', 'quiz_perfect:3', 'quiz_perfect:4', 'quiz_perfect:5', 'lab_ping', 'lab_network']; }
-    function badgeIds() { return ['packet_rookie', 'packet_master', 'flow_explorer', 'first_steps', 'bookworm', 'quiz_passer', 'perfectionist', 'quiz_master', 'streak_3', 'streak_7', 'level_3', 'level_5', 'lab_rookie', 'architect']; }
+    function awardKeys() { return ['packet_done:1.1', 'packet_done:1.2', 'packet_done:1.3', 'packet_done:2.1', 'packet_done:2.2', 'packet_done:3.1', 'packet_done:3.2', 'packet_done:4.1', 'packet_done:4.2', 'packet_done:4.3', 'packet_done:5.1', 'packet_done:5.2', 'packet_done:5.3', 'packet_done:5.4', 'activity_packetflow', 'module_read:1', 'module_read:2', 'module_read:3', 'module_read:4', 'module_read:5', 'quiz_pass:1', 'quiz_pass:2', 'quiz_pass:3', 'quiz_pass:4', 'quiz_pass:5', 'quiz_pass_i:1', 'quiz_pass_i:2', 'quiz_pass_i:3', 'quiz_pass_i:4', 'quiz_pass_i:5', 'quiz_pass_a:1', 'quiz_pass_a:2', 'quiz_pass_a:3', 'quiz_pass_a:4', 'quiz_pass_a:5', 'quiz_perfect:1', 'quiz_perfect:2', 'quiz_perfect:3', 'quiz_perfect:4', 'quiz_perfect:5', 'lab_ping', 'lab_network']; }
+    function badgeIds() { return ['packet_rookie', 'packet_master', 'flow_explorer', 'first_steps', 'bookworm', 'challenger', 'daily_7', 'advanced_clear', 'quiz_passer', 'perfectionist', 'quiz_master', 'streak_3', 'streak_7', 'level_3', 'level_5', 'lab_rookie', 'architect']; }
     function statsShape(d) {
-      return d.keys().hasOnly(['awarded', 'badges', 'days', 'streak', 'bestStreak', 'lastDay', 'dayStamp', 'updatedAt'])
+      return d.keys().hasOnly(['awarded', 'badges', 'days', 'streak', 'bestStreak', 'lastDay', 'dayStamp', 'updatedAt', 'challenges', 'challengeDay', 'challengeStamp'])
           && d.awarded.keys().hasOnly(awardKeys())
           && d.badges.keys().hasOnly(badgeIds())
           && d.updatedAt == request.time;
@@ -66,6 +66,16 @@ service cloud.firestore {
               && (n.streak == 1 || n.streak == o.streak + 1)
               && n.bestStreak >= o.bestStreak && n.bestStreak <= o.bestStreak + 1);
     }
+    // one daily challenge per day: the counter can only go up by 1, once every 20 hours
+    function challengeRule() {
+      let n = request.resource.data;
+      let o = resource.data;
+      let oc = o.get('challenges', 0);
+      let os = o.get('challengeStamp', null);
+      return (n.challenges == oc && n.challengeDay == o.get('challengeDay', '') && n.challengeStamp == os)
+          || (n.challenges == oc + 1 && n.challengeStamp == request.time
+              && (os == null || request.time > os + duration.value(20, 'h')));
+    }
     match /achievements/{uid} {
       allow read: if me(uid) || isAdmin();
       allow create: if me(uid) && statsShape(request.resource.data)
@@ -74,12 +84,15 @@ service cloud.firestore {
                     && request.resource.data.days == 1
                     && request.resource.data.streak == 1
                     && request.resource.data.bestStreak == 1
-                    && request.resource.data.dayStamp == request.time;
+                    && request.resource.data.dayStamp == request.time
+                    && request.resource.data.challenges == 0
+                    && request.resource.data.challengeDay == ''
+                    && request.resource.data.challengeStamp == null;
       // awards and badges can only be added, never removed
       allow update: if me(uid) && statsShape(request.resource.data)
                     && request.resource.data.awarded.keys().hasAll(resource.data.awarded.keys())
                     && request.resource.data.badges.keys().hasAll(resource.data.badges.keys())
-                    && dayRule();
+                    && dayRule() && challengeRule();
     }
 
     // ---------- activity log (append only) ----------
@@ -89,6 +102,70 @@ service cloud.firestore {
                     && request.resource.data.createdAt == request.time
                     && request.resource.data.type is string
                     && request.resource.data.type.size() <= 40;
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow update, delete: if false;
+    }
+
+    // ---------- exam attempts ----------
+    // attemptStates enforces the limit: 3 attempts per 2-hour window, then a 30-minute break.
+    // The count is raised when an exam STARTS, so closing or refreshing the app does not give a free retry.
+    function levelOk(d) {
+      return d.level in ['beginner', 'intermediate', 'advanced'] && d.quiz in ['1', '2', '3', '4', '5'];
+    }
+    function stateShape(d) {
+      return d.keys().hasOnly(['uid', 'quiz', 'level', 'count', 'total', 'windowStart', 'cooldownStart']) && levelOk(d);
+    }
+    function inCooldown(o) {
+      return o.cooldownStart != null && request.time < o.cooldownStart + duration.value(30, 'm');
+    }
+    match /attemptStates/{id} {
+      // based on the document id so it also works before the document exists
+      allow read: if signedIn() && (id.matches(request.auth.uid + '_.*') || isAdmin());
+      allow create: if signedIn() && stateShape(request.resource.data)
+                    && request.resource.data.uid == request.auth.uid
+                    && id == request.auth.uid + '_' + request.resource.data.quiz + '_' + request.resource.data.level
+                    && request.resource.data.count == 1
+                    && request.resource.data.total == 1
+                    && request.resource.data.windowStart == request.time
+                    && request.resource.data.cooldownStart == null;
+      allow update: if signedIn() && stateShape(request.resource.data)
+                    && resource.data.uid == request.auth.uid
+                    && request.resource.data.uid == resource.data.uid
+                    && request.resource.data.quiz == resource.data.quiz
+                    && request.resource.data.level == resource.data.level
+                    && !inCooldown(resource.data)
+                    && request.resource.data.total == resource.data.total + 1
+                    && (
+                      // new window (after a break, or the 2 hours passed)
+                      ((resource.data.cooldownStart != null || request.time > resource.data.windowStart + duration.value(2, 'h'))
+                        && request.resource.data.count == 1
+                        && request.resource.data.windowStart == request.time
+                        && request.resource.data.cooldownStart == null)
+                      ||
+                      // next attempt in the same window (the 3rd one starts the break)
+                      (resource.data.cooldownStart == null
+                        && request.time <= resource.data.windowStart + duration.value(2, 'h')
+                        && request.resource.data.count == resource.data.count + 1
+                        && request.resource.data.count <= 3
+                        && request.resource.data.windowStart == resource.data.windowStart
+                        && (request.resource.data.count < 3
+                            ? request.resource.data.cooldownStart == null
+                            : request.resource.data.cooldownStart == request.time))
+                    );
+      allow delete: if false;
+    }
+
+    // every finished exam is saved once and can never be edited
+    match /quizAttempts/{id} {
+      allow create: if signedIn()
+                    && request.resource.data.keys().hasOnly(['uid', 'quiz', 'level', 'score', 'total', 'pct', 'passed', 'seconds', 'timedOut', 'items', 'createdAt'])
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.createdAt == request.time
+                    && levelOk(request.resource.data)
+                    && request.resource.data.total == 10
+                    && request.resource.data.score is int
+                    && request.resource.data.score >= 0 && request.resource.data.score <= 10
+                    && request.resource.data.items.size() <= 10;
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
       allow update, delete: if false;
     }

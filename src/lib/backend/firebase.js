@@ -22,12 +22,14 @@ import {
   getDoc,
   getDocs,
   getFirestore,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
 import { Platform } from 'react-native';
 import { firebaseConfig } from '../../config/firebaseConfig';
+import { ATTEMPT_LIMIT, attemptStatus, nextAttemptCounts } from '../exam';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 let auth;
@@ -236,13 +238,73 @@ const cloud = {
   async saveProgress(id, data) {
     await setDoc(doc(db, 'learningProgress', id), { ...data, updatedAt: new Date().toISOString() });
   },
+  // ---- exam attempts: limit + cooldown, enforced again by firestore.rules ----
+  async getAttemptState(uid, quiz, level) {
+    const snap = await getDoc(doc(db, 'attemptStates', `${uid}_${quiz}_${level}`));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    return {
+      count: d.count,
+      total: d.total,
+      windowStart: d.windowStart?.toMillis?.() ?? 0,
+      cooldownStart: d.cooldownStart ? d.cooldownStart.toMillis() : null,
+      rawWindow: d.windowStart, // kept exactly, the rules compare it
+    };
+  },
+  async startAttempt(uid, quiz, level) {
+    try {
+      const cur = await this.getAttemptState(uid, quiz, level);
+      const st = attemptStatus(cur);
+      if (st.cooldownUntil) return { ok: false, until: st.cooldownUntil };
+      const n = nextAttemptCounts(cur);
+      await setDoc(doc(db, 'attemptStates', `${uid}_${quiz}_${level}`), {
+        uid,
+        quiz,
+        level,
+        count: n.count,
+        total: n.total,
+        windowStart: n.resetting ? serverTimestamp() : cur.rawWindow,
+        cooldownStart: n.startCooldown ? serverTimestamp() : null,
+      });
+      return { ok: true, remaining: Math.max(0, ATTEMPT_LIMIT - n.count) };
+    } catch (e) {
+      return { ok: false, error: friendly(e) };
+    }
+  },
+  async saveAttempt(uid, r) {
+    await addDoc(collection(db, 'quizAttempts'), {
+      uid,
+      quiz: r.quiz,
+      level: r.level,
+      score: r.score,
+      total: r.total,
+      pct: r.pct,
+      passed: r.passed,
+      seconds: r.seconds,
+      timedOut: !!r.timedOut,
+      items: r.items,
+      createdAt: serverTimestamp(),
+    });
+  },
+  async loadAttempts(uid) {
+    const snap = await getDocs(query(collection(db, 'quizAttempts'), where('uid', '==', uid)));
+    return snap.docs
+      .map((d) => ({ id: d.id, ...d.data(), createdAt: d.data().createdAt?.toMillis?.() ?? 0 }))
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, 30);
+  },
+  async loadAllAttempts() {
+    const snap = await getDocs(collection(db, 'quizAttempts'));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data(), createdAt: d.data().createdAt?.toMillis?.() ?? 0 }));
+  },
+
   // ---- gamification stats (collection "achievements") + activity log ----
   async loadStats(id) {
     const snap = await getDoc(doc(db, 'achievements', id));
     return snap.exists() ? snap.data() : null;
   },
   // dayStamp only changes when a new active day is counted (the rules check this)
-  async saveStats(id, data, { created = false, dayChanged = false } = {}) {
+  async saveStats(id, data, { created = false, dayChanged = false, challengeChanged = false } = {}) {
     const payload = {
       awarded: data.awarded,
       badges: data.badges,
@@ -251,6 +313,9 @@ const cloud = {
       bestStreak: data.bestStreak,
       lastDay: data.lastDay,
       dayStamp: created || dayChanged ? serverTimestamp() : data.dayStamp,
+      challenges: data.challenges ?? 0,
+      challengeDay: data.challengeDay ?? '',
+      challengeStamp: challengeChanged ? serverTimestamp() : created ? null : data.challengeStamp ?? null,
       updatedAt: serverTimestamp(),
     };
     await setDoc(doc(db, 'achievements', id), payload);

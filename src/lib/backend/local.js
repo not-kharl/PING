@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
+import { attemptStatus, nextAttemptCounts } from '../exam';
 
 const USERS_KEY = 'ping.users';
 const SESSION_KEY = 'ping.session';
@@ -179,6 +180,40 @@ const local = {
   async saveProgress(id, data) {
     await AsyncStorage.setItem(progressKey(id), JSON.stringify(data));
   },
+  // ---- exam attempts (limits are kept on this device) ----
+  async getAttemptState(uid, quiz, level) {
+    const raw = await AsyncStorage.getItem(`ping.attempt.${uid}.${quiz}.${level}`);
+    return raw ? JSON.parse(raw) : null;
+  },
+  async startAttempt(uid, quiz, level) {
+    const cur = await this.getAttemptState(uid, quiz, level);
+    const st = attemptStatus(cur);
+    if (st.cooldownUntil) return { ok: false, until: st.cooldownUntil };
+    const now = Date.now();
+    const n = nextAttemptCounts(cur, now);
+    const next = {
+      count: n.count,
+      total: n.total,
+      windowStart: n.resetting ? now : cur.windowStart,
+      cooldownStart: n.startCooldown ? now : null,
+    };
+    await AsyncStorage.setItem(`ping.attempt.${uid}.${quiz}.${level}`, JSON.stringify(next));
+    return { ok: true, remaining: Math.max(0, 3 - n.count) };
+  },
+  async saveAttempt(uid, result) {
+    const key = `ping.attempts.${uid}`;
+    const list = JSON.parse((await AsyncStorage.getItem(key)) ?? '[]');
+    list.push({ ...result, uid, createdAt: Date.now() });
+    await AsyncStorage.setItem(key, JSON.stringify(list.slice(-60)));
+  },
+  async loadAttempts(uid) {
+    const list = JSON.parse((await AsyncStorage.getItem(`ping.attempts.${uid}`)) ?? '[]');
+    return list.sort((a, b) => b.createdAt - a.createdAt);
+  },
+  async loadAllAttempts() {
+    return [];
+  },
+
   // ---- gamification stats + activity log (kept on this device) ----
   async loadStats(id) {
     const raw = await AsyncStorage.getItem(`ping.stats.${id}`);

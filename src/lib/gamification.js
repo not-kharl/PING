@@ -15,18 +15,23 @@ export const XP = {
   packet_done: 10,
   activity_packetflow: 15,
   module_read: 20,
-  quiz_pass: 50,
+  quiz_pass: 50, // passing the beginner exam
+  quiz_pass_i: 30, // passing the intermediate exam
+  quiz_pass_a: 50, // passing the advanced exam
   quiz_perfect: 30,
   lab_ping: 15,
   lab_network: 25,
 };
 export const XP_PER_DAY = 5;
+export const XP_PER_CHALLENGE = 15; // one daily challenge per day
 
 const LABELS = {
   packet_done: 'Packet completed',
   activity_packetflow: 'Packet Flow demo finished',
   module_read: 'Module completed',
-  quiz_pass: 'Quiz passed',
+  quiz_pass: 'Beginner exam passed',
+  quiz_pass_i: 'Intermediate exam passed',
+  quiz_pass_a: 'Advanced exam passed',
   quiz_perfect: 'Perfect score',
   lab_ping: 'First successful ping',
   lab_network: 'Network built',
@@ -42,6 +47,8 @@ export const AWARD_KEYS = [
   'activity_packetflow',
   ...MODULE_IDS.map((i) => `module_read:${i}`),
   ...MODULE_IDS.map((i) => `quiz_pass:${i}`),
+  ...MODULE_IDS.map((i) => `quiz_pass_i:${i}`),
+  ...MODULE_IDS.map((i) => `quiz_pass_a:${i}`),
   ...MODULE_IDS.map((i) => `quiz_perfect:${i}`),
   'lab_ping',
   'lab_network',
@@ -69,6 +76,8 @@ export const EMPTY_STATS = {
   streak: 0,
   bestStreak: 0,
   lastDay: '',
+  challenges: 0, // daily challenges completed (one per day)
+  challengeDay: '',
 };
 
 // Returns the fields to change when a new day starts, or null if already counted today
@@ -86,7 +95,7 @@ export function dayUpdate(stats, today = dayKey()) {
 // ---- numbers shown in the UI
 export function summarize(stats) {
   const keys = Object.keys(stats.awarded ?? {});
-  const xp = keys.reduce((n, k) => n + awardPoints(k), 0) + (stats.days ?? 0) * XP_PER_DAY;
+  const xp = keys.reduce((n, k) => n + awardPoints(k), 0) + (stats.days ?? 0) * XP_PER_DAY + (stats.challenges ?? 0) * XP_PER_CHALLENGE;
   const level = levelFromXp(xp);
   const from = xpForLevel(level);
   const to = xpForLevel(level + 1);
@@ -101,6 +110,9 @@ export function summarize(stats) {
     flowDone: keys.includes('activity_packetflow'),
     modulesRead: count('module_read'),
     quizzesPassed: count('quiz_pass'),
+    intPasses: count('quiz_pass_i'),
+    advPasses: count('quiz_pass_a'),
+    challenges: stats.challenges ?? 0,
     perfects: count('quiz_perfect'),
     labPing: keys.includes('lab_ping'),
     labNetwork: keys.includes('lab_network'),
@@ -116,6 +128,9 @@ export const BADGES = [
   { id: 'flow_explorer', title: 'Flow Explorer', desc: 'Finish the Packet Flow demo', icon: 'paper-plane', color: '#14b8a6', test: (s) => s.flowDone },
   { id: 'first_steps', title: 'First Steps', desc: 'Complete your first module', icon: 'footsteps', color: '#3b82f6', test: (s) => s.modulesRead >= 1 },
   { id: 'bookworm', title: 'Bookworm', desc: 'Complete all 5 modules', icon: 'library', color: '#8b5cf6', test: (s) => s.modulesRead >= MODULE_IDS.length },
+  { id: 'challenger', title: 'Challenger', desc: 'Finish a daily challenge', icon: 'calendar', color: '#f59e0b', test: (s) => s.challenges >= 1 },
+  { id: 'daily_7', title: 'Daily Grinder', desc: 'Finish 7 daily challenges', icon: 'medal', color: '#ef4444', test: (s) => s.challenges >= 7 },
+  { id: 'advanced_clear', title: 'Advanced Clear', desc: 'Pass an advanced exam', icon: 'rocket', color: '#ec4899', test: (s) => s.advPasses >= 1 },
   { id: 'quiz_passer', title: 'Quiz Passer', desc: 'Pass your first quiz', icon: 'checkmark-done', color: '#10b981', test: (s) => s.quizzesPassed >= 1 },
   { id: 'perfectionist', title: 'Perfectionist', desc: 'Get a perfect quiz score', icon: 'star', color: '#f59e0b', test: (s) => s.perfects >= 1 },
   { id: 'quiz_master', title: 'Quiz Master', desc: 'Pass all 5 quizzes', icon: 'trophy', color: '#f4511e', test: (s) => s.quizzesPassed >= MODULE_IDS.length },

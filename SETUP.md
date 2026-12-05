@@ -67,3 +67,8 @@ Run once: `npx expo install expo-linear-gradient`
 - **Re-publish `firestore.rules` again** (new award keys for packets).
 - Opening a module no longer completes it. A student finishes a module by finishing all its packets, then its quiz unlocks and the next module opens.
 - Test accounts that already had a module marked as read keep it as done.
+
+## 9. Update 4: Exams
+- **Re-publish `firestore.rules`** again (attempt limits, exam results and the daily challenge).
+- The old "most missed questions" list in the Admin tab will stay empty until the next update, which rebuilds the admin dashboard on the new exam data.
+- To test the attempt limit quickly: start the same exam 3 times in a row. The 4th try should show a break message.

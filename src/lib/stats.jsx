@@ -9,6 +9,7 @@ import {
   EMPTY_STATS,
   awardLabel,
   awardPoints,
+  dayKey,
   dayUpdate,
   newBadges,
   summarize,
@@ -71,12 +72,12 @@ export function StatsProvider({ children }) {
   const hasDoc = useRef(false);
 
   const persist = useCallback(
-    async (next, { dayChanged = false } = {}) => {
+    async (next, { dayChanged = false, challengeChanged = false } = {}) => {
       ref.current = next;
       setStats(next);
       if (!uid) return;
       try {
-        await backend.saveStats(uid, next, { created: !hasDoc.current, dayChanged });
+        await backend.saveStats(uid, next, { created: !hasDoc.current, dayChanged, challengeChanged });
         hasDoc.current = true;
       } catch {
         // offline or rejected by the rules: the local copy still shows the reward
@@ -148,6 +149,26 @@ export function StatsProvider({ children }) {
     [persist, uid]
   );
 
+  // Daily challenge: gives XP once per calendar day. Returns true if today's reward was new.
+  const completeChallenge = useCallback(() => {
+    if (!readyRef.current) return false;
+    const cur = ref.current;
+    const today = dayKey();
+    if (cur.challengeDay === today) return false;
+    const before = summarize(cur);
+    let next = { ...cur, challenges: (cur.challenges ?? 0) + 1, challengeDay: today };
+    const earned = newBadges(next);
+    if (earned.length) next = { ...next, badges: { ...next.badges, ...Object.fromEntries(earned.map((b) => [b.id, true])) } };
+    const after = summarize(next);
+    const lines = [{ icon: 'flash', color: '#fbbf24', text: '+15 XP  Daily challenge complete' }];
+    if (after.level > before.level) lines.push({ icon: 'arrow-up-circle', color: '#10b981', text: `Level up! You are now level ${after.level}` });
+    earned.forEach((b) => lines.push({ icon: b.icon, color: b.color, text: `Badge unlocked: ${b.title}` }));
+    setToast({ id: Date.now(), lines });
+    persist(next, { challengeChanged: true });
+    if (uid) backend.logActivity(uid, { type: 'daily_challenge', meta: {} }).catch(() => {});
+    return true;
+  }, [persist, uid]);
+
   // Record something that happened (shown to admins later). Small and anonymous of private data.
   const log = useCallback(
     (type, meta = {}) => {
@@ -157,7 +178,7 @@ export function StatsProvider({ children }) {
   );
 
   return (
-    <StatsContext.Provider value={{ stats, summary: summarize(stats), ready, award, log }}>
+    <StatsContext.Provider value={{ stats, summary: summarize(stats), ready, award, log, completeChallenge }}>
       {children}
       <RewardToast toast={toast} />
     </StatsContext.Provider>

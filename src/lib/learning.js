@@ -56,24 +56,25 @@ export function recommendations(data, isAdmin = false) {
   // 2) quizzes with weak results: send the student back to the module
   quizzes.forEach((q) => {
     const best = data.scores?.[q.id];
-    const lastMissed = data.missed?.[q.id]?.length ?? 0;
-    if (best && !data[`quiz${q.id}`] && best.score / best.total < 0.7) {
-      const lesson = lessons.find((l) => l.id === q.lessonId);
+    const weak = Object.keys(data.qmiss ?? {}).filter((id) => id[0] === q.lessonId).length;
+    const lesson = lessons.find((l) => l.id === q.lessonId);
+    const name = lesson?.title.replace(/^Module \d+\s*-\s*/, '') ?? 'the module';
+    if (best && !data[`quiz${q.id}`] && best.score / best.total < 0.6) {
       out.push({
         key: `quiz-${q.id}`,
         icon: 'school',
         color: '#f59e0b',
-        title: `Review ${lesson?.title.replace(/^Module \d+\s*-\s*/, '') ?? 'the module'}`,
+        title: `Review ${name}`,
         reason: `Your best score on Quiz ${q.id} is ${Math.round((best.score / best.total) * 100)}%. Review the packets, then try again.`,
         route: { pathname: '/lesson/[id]', params: { id: q.lessonId } },
       });
-    } else if (best && lastMissed >= 4 && data[`quiz${q.id}`]) {
+    } else if (weak >= 3) {
       out.push({
         key: `weak-${q.id}`,
         icon: 'bulb',
         color: '#8b5cf6',
-        title: `Sharpen Module ${q.lessonId}`,
-        reason: `You still missed ${lastMissed} questions on your last try of Quiz ${q.id}.`,
+        title: `Sharpen ${name}`,
+        reason: `${weak} questions from its exams still need practice.`,
         route: { pathname: '/lesson/[id]', params: { id: q.lessonId } },
       });
     }
