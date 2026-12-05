@@ -965,6 +965,7 @@ export default function PacketLab() {
       await save({ ...proj });
       setMessage(`Saved "${proj.name}".`);
     } catch (e) {
+      stats.reportError('save_project', e);
       setMessage('Could not save. Check your connection and try again.');
     }
     setSaving(false);

@@ -24,7 +24,7 @@ Spark (free) plan: no Cloud Functions. Protection comes from `firestore.rules`.
 - The same numbers live in `src/lib/gamification.js` (app) and `firestore.rules` (server). Change both together.
 
 ## Admins
-An admin is a user whose `users/{uid}.role` is `admin`. Students cannot set this, so developers add it by hand in the Firebase console (see SETUP.md). Admins sign in with email and password.
+An admin needs both: `users/{uid}.role` is `admin`, and the sign-in email is listed in `appSettings/adminAllowlist` (field `emails`). Students cannot set either, so developers add them by hand in the Firebase console (see SETUP.md). Admins sign in with email and password. The allowlist cannot be edited from the app.
 
 ## Known limits on the free plan
 - A determined student could still claim an award they did not truly earn (for example `quiz_pass:3`), but the total XP is capped by the fixed list above and cannot be inflated.
@@ -54,3 +54,12 @@ An admin is a user whose `users/{uid}.role` is `admin`. Students cannot set this
 - A saved project keeps the whole workspace (`stateJson`: devices with their settings, cables, name counters). Each save adds a version (the last 10 are kept); old versions can be restored. Projects can be reopened, duplicated, renamed and deleted. Limit: 20 projects per student.
 - Experiments (`src/data/labs.js`): First ping (beginner), Two networks one router (intermediate), Fix the broken network (advanced). Each step is checked from the real workspace, with a hint on demand. Finishing gives XP and badges (Experimenter, Lab Master).
 - A successful ping gives `lab_ping`. A ping that crosses a switch or router gives `lab_network`.
+
+## Admin dashboard (update 6)
+- Overview, Users, Activity and Audit tabs in the Admin tab, plus a profile screen for each student.
+- One read per collection when the dashboard opens (cached for 60 seconds, refresh button on top). Newest 500 exam results, 400 activity records, 300 lab projects and 100 audit entries are loaded to keep Firestore reads low.
+- `users.lastLogin` and an `activityLogs` record of type `login` are written at every sign-in.
+- Failed operations (saving stats, an exam or a lab project) are logged as `activityLogs` type `error` with only the place and an error code, never personal data.
+- `adminLogs` (append only): every admin action (activate, deactivate, section change, password reset, delete) with the admin's id and email, the target user and the time. Nobody can edit or delete these.
+- Suspicious activity signals (in `src/lib/adminData.js`, `LIMITS`): 8+ exam attempts in 24 hours, a 90%+ exam finished in under 45 seconds, 5+ failed operations. They are hints for an admin to look at, not proof.
+- Admin screens never show passwords. Student number and email are visible to admins only.

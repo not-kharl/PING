@@ -76,3 +76,14 @@ Run once: `npx expo install expo-linear-gradient`
 ## 10. Update 5: Lab
 - **Re-publish `firestore.rules`** (lab projects and experiment awards).
 - Test checklist: pinch with two fingers on empty space, drag a device while zoomed, undo / redo, save a project, reopen it, and start the "First ping" experiment from the flask button.
+
+## 11. Update 6: Admin dashboard (IMPORTANT, do this first)
+The rules now require **two things** for an admin, so existing admins are locked out until step 1 is done.
+
+1. **Create the allowlist.** Firestore > start collection `appSettings` > Document ID = `adminAllowlist` > field `emails` (type **array**) with each admin email as a **lowercase string**, for example `yourname@gmail.com`. Use the exact email the admin signs in with.
+2. Make sure each admin also has `users/{uid}` with `role = admin` (see section 2).
+3. **Re-publish `firestore.rules`.**
+4. Sign in as admin and open the Admin tab. "Access denied" means the role or the allowlist entry is missing or the email does not match.
+
+Adding another developer later: create their account in Authentication, add `users/{uid}` with `role = admin`, then add their email to the `emails` array.
+Removing an admin: delete their email from the `emails` array (that alone removes all admin access).

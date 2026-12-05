@@ -6,11 +6,15 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function me(uid) { return signedIn() && request.auth.uid == uid; }
 
-    // Admins/developers: users/{uid}.role == 'admin'. Only a developer can set this
-    // (by hand in the Firebase console), because students can never create or change a role.
+    // Admins/developers need BOTH:
+    //  1. users/{uid}.role == 'admin'   (students can never create or change a role)
+    //  2. their sign-in email is listed in appSettings/adminAllowlist  { emails: [...] }
+    // Both are set by hand in the Firebase console, so nobody can make themselves an admin.
     function isAdmin() {
-      return signedIn() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      return signedIn()
+          && request.auth.token.email != null
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+          && request.auth.token.email.lower() in get(/databases/$(database)/documents/appSettings/adminAllowlist).data.emails;
     }
 
     // ---------- users (profiles) ----------
@@ -198,11 +202,19 @@ service cloud.firestore {
     match /modules/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
     match /packets/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
     match /quizzes/{id}  { allow read: if signedIn(); allow write: if isAdmin(); }
-    match /appSettings/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /appSettings/{id} {
+      allow read: if signedIn() && id != 'adminAllowlist';
+      allow write: if isAdmin() && id != 'adminAllowlist'; // the allowlist is edited only in the console
+    }
 
     // ---------- admin audit log ----------
     match /adminLogs/{id} {
-      allow create: if isAdmin() && request.resource.data.adminUid == request.auth.uid;
+      allow create: if isAdmin()
+                    && request.resource.data.keys().hasOnly(['adminUid', 'adminEmail', 'action', 'target', 'meta', 'createdAt'])
+                    && request.resource.data.adminUid == request.auth.uid
+                    && request.resource.data.createdAt == request.time
+                    && request.resource.data.action is string
+                    && request.resource.data.action.size() <= 40;
       allow read: if isAdmin();
       allow update, delete: if false;
     }

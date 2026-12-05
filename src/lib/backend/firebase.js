@@ -22,6 +22,8 @@ import {
   getDoc,
   getDocs,
   getFirestore,
+  limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -57,6 +59,7 @@ const toUser = (id, d) => ({
   section: d.section ?? '',
   active: d.active !== false,
   createdAt: d.createdAt ?? null,
+  lastLogin: d.lastLogin?.toMillis?.() ?? null,
 });
 
 const friendly = (e) => {
@@ -119,6 +122,9 @@ const cloud = {
       }
       // students must confirm their CvSU email first (admins are created by hand)
       if (!cred.user.emailVerified && me.role !== 'admin') return { pending: true, email: cred.user.email };
+      // remember the login for the admin dashboard (best effort, never blocks signing in)
+      updateDoc(doc(db, 'users', cred.user.uid), { lastLogin: serverTimestamp() }).catch(() => {});
+      this.logActivity(cred.user.uid, { type: 'login', meta: {} }).catch(() => {});
       return { user: me };
     } catch (e) {
       return { error: friendly(e) };
@@ -238,6 +244,40 @@ const cloud = {
   async saveProgress(id, data) {
     await setDoc(doc(db, 'learningProgress', id), { ...data, updatedAt: new Date().toISOString() });
   },
+  // ---- admin dashboard: read everything once, and keep an audit trail ----
+  async adminLoadAll() {
+    const ms = (t) => t?.toMillis?.() ?? null;
+    const [users, progress, stats, attempts, projects, logs, adminLogs] = await Promise.all([
+      getDocs(collection(db, 'users')),
+      getDocs(collection(db, 'learningProgress')),
+      getDocs(collection(db, 'achievements')),
+      getDocs(query(collection(db, 'quizAttempts'), orderBy('createdAt', 'desc'), limit(500))),
+      getDocs(query(collection(db, 'labProjects'), orderBy('updatedAt', 'desc'), limit(300))),
+      getDocs(query(collection(db, 'activityLogs'), orderBy('createdAt', 'desc'), limit(400))),
+      getDocs(query(collection(db, 'adminLogs'), orderBy('createdAt', 'desc'), limit(100))),
+    ]);
+    const byId = (snap) => Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
+    return {
+      users: users.docs.map((d) => toUser(d.id, d.data())),
+      progress: byId(progress),
+      stats: byId(stats),
+      attempts: attempts.docs.map((d) => ({ id: d.id, ...d.data(), createdAt: ms(d.data().createdAt) ?? 0 })),
+      projects: projects.docs.map((d) => ({ id: d.id, ...d.data(), createdAt: ms(d.data().createdAt) ?? 0, updatedAt: ms(d.data().updatedAt) ?? 0 })),
+      logs: logs.docs.map((d) => ({ id: d.id, ...d.data(), createdAt: ms(d.data().createdAt) ?? 0 })),
+      adminLogs: adminLogs.docs.map((d) => ({ id: d.id, ...d.data(), createdAt: ms(d.data().createdAt) ?? 0 })),
+    };
+  },
+  async writeAdminLog(admin, entry) {
+    await addDoc(collection(db, 'adminLogs'), {
+      adminUid: admin.id,
+      adminEmail: admin.email ?? '',
+      action: String(entry.action).slice(0, 40),
+      target: entry.target ?? '',
+      meta: entry.meta ?? {},
+      createdAt: serverTimestamp(),
+    });
+  },
+
   // ---- lab projects (collection "labProjects") ----
   async listProjects(uid) {
     const snap = await getDocs(query(collection(db, 'labProjects'), where('uid', '==', uid)));

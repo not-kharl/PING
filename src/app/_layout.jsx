@@ -22,12 +22,17 @@ function RootNav() {
 
   // Signed out: always send visitors to the welcome page.
   // Signed in: leave welcome/login and go to the main content.
+  // Admins only get the Admin and Profile screens. Learning screens are for students.
+  const isAdmin = user?.role === 'admin';
+  const adminAllowed = (path) => path.startsWith('/admin') || path === '/profile';
+
   useEffect(() => {
     if (loading) return;
     const onPublic = PUBLIC_PATHS.includes(pathname);
     if (!user && !onPublic) router.replace('/welcome');
-    if (user && onPublic) router.replace('/');
-  }, [loading, user, pathname]);
+    if (user && onPublic) router.replace(isAdmin ? '/admin' : '/');
+    if (isAdmin && !onPublic && !adminAllowed(pathname)) router.replace('/admin');
+  }, [loading, user, pathname, isAdmin]);
 
   if (loading) {
     return (
@@ -61,6 +66,10 @@ function RootNav() {
         />
         <Stack.Screen
           name="packet/[id]"
+          options={{ headerShown: false, animation: 'slide_from_right' }}
+        />
+        <Stack.Screen
+          name="admin-user/[id]"
           options={{ headerShown: false, animation: 'slide_from_right' }}
         />
         <Stack.Screen

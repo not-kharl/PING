@@ -49,6 +49,7 @@ const toUser = (u) => ({
   section: u.section ?? '',
   active: u.active !== false,
   createdAt: u.createdAt ?? null,
+  lastLogin: u.lastLogin ? new Date(u.lastLogin).getTime() : null,
 });
 
 async function makeUser({ name, username, email = '', password, role, firstName = '', middleInitial = '', lastName = '', studentNumber = '', yearLevel = '', section = '' }) {
@@ -106,6 +107,9 @@ const local = {
     if (found.active === false) return { error: 'This account has been deactivated. Ask your instructor.' };
     sessionStore.set(found.id);
     await AsyncStorage.setItem(PERSIST_KEY, found.id).catch(() => {});
+    found.lastLogin = new Date().toISOString();
+    await writeUsers(list).catch(() => {});
+    this.logActivity(found.id, { type: 'login', meta: {} }).catch(() => {});
     return { user: toUser(found) };
   },
 
@@ -180,6 +184,41 @@ const local = {
   async saveProgress(id, data) {
     await AsyncStorage.setItem(progressKey(id), JSON.stringify(data));
   },
+  // ---- admin dashboard (local mode only sees what is on this device) ----
+  async adminLoadAll() {
+    const users = (await readUsers()).map(toUser);
+    const ids = users.map((u) => u.id);
+    const stats = await this.loadAllStats(ids);
+    const progress = await this.loadAllProgress(ids);
+    const attempts = [];
+    const projects = [];
+    const logs = [];
+    for (const id of ids) {
+      (await this.loadAttempts(id)).forEach((a) => attempts.push({ ...a, id: `${id}-${a.createdAt}` }));
+      (await this.listProjects(id)).forEach((p) => projects.push({ ...p, uid: id }));
+      JSON.parse((await AsyncStorage.getItem(`ping.activity.${id}`)) ?? '[]').forEach((l, i) =>
+        logs.push({ ...l, uid: id, id: `${id}-${i}`, createdAt: new Date(l.createdAt).getTime() })
+      );
+    }
+    const adminLogs = JSON.parse((await AsyncStorage.getItem('ping.adminlogs')) ?? '[]');
+    const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
+    return {
+      users,
+      progress: clean(progress),
+      stats: clean(stats),
+      attempts: attempts.sort((a, b) => b.createdAt - a.createdAt),
+      projects,
+      logs: logs.sort((a, b) => b.createdAt - a.createdAt).slice(0, 400),
+      adminLogs: adminLogs.sort((a, b) => b.createdAt - a.createdAt),
+    };
+  },
+  async writeAdminLog(admin, entry) {
+    const key = 'ping.adminlogs';
+    const list = JSON.parse((await AsyncStorage.getItem(key)) ?? '[]');
+    list.push({ adminUid: admin.id, adminEmail: admin.email ?? '', ...entry, createdAt: Date.now() });
+    await AsyncStorage.setItem(key, JSON.stringify(list.slice(-200)));
+  },
+
   // ---- lab projects (saved on this device) ----
   async listProjects(uid) {
     const list = JSON.parse((await AsyncStorage.getItem(`ping.labs.${uid}`)) ?? '[]');

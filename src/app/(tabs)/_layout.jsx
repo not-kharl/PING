@@ -42,18 +42,12 @@ function TabBar({ state, descriptors, navigation }) {
             accessibilityRole="button"
             accessibilityState={focused ? { selected: true } : {}}
             onPress={() => {
-              const e = navigation?.emit?.({
-                type: 'tabPress',
-                target: route.key,
-                canPreventDefault: true,
-              });
-              if (!focused && !e?.defaultPrevented) {
-                if (navigation?.navigate) {
-                  navigation.navigate(route.name, route.params);
-                } else {
-                  router.navigate(route.name === 'index' ? '/' : `/${route.name}`);
-                }
-              }
+              // `navigation` can be missing in some versions, so fall back to the route's own navigation
+              const nav = navigation ?? descriptors[route.key]?.navigation;
+              const e = nav?.emit?.({ type: 'tabPress', target: route.key, canPreventDefault: true });
+              if (focused || e?.defaultPrevented) return;
+              if (nav?.navigate) nav.navigate(route.name, route.params);
+              else router.navigate(route.name === 'index' ? '/' : `/${route.name}`);
             }}
             className="flex-1 items-center active:opacity-70"
           >
@@ -79,12 +73,14 @@ export default function TabsLayout() {
 
   return (
     <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
-      <Tabs.Screen name="playground" options={{ title: 'Lab' }} />
-      <Tabs.Screen name="index" options={{ title: 'Modules' }} />
-      <Tabs.Screen name="quizzes" options={{ title: 'Quiz' }} />
-      <Tabs.Screen name="packets" options={{ title: 'Packets' }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
+      {/* learning tabs are for students only */}
+      <Tabs.Screen name="playground" options={{ title: 'Lab', href: isAdmin ? null : undefined }} />
+      <Tabs.Screen name="index" options={{ title: 'Modules', href: isAdmin ? null : undefined }} />
+      <Tabs.Screen name="quizzes" options={{ title: 'Quiz', href: isAdmin ? null : undefined }} />
+      <Tabs.Screen name="packets" options={{ title: 'Packets', href: isAdmin ? null : undefined }} />
+      {/* admin tab is for admins only */}
       <Tabs.Screen name="admin" options={{ title: 'Admin', href: isAdmin ? undefined : null }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
     </Tabs>
   );
 }

@@ -148,7 +148,7 @@ export default function ExamScreen() {
     const wasUnlockedNext = level !== 'advanced' && levelUnlocked(data.levels, quiz.id, LEVEL_ORDER[LEVEL_ORDER.indexOf(level) + 1], quiz.passPercent);
 
     recordExam(quiz.id, level, score, EXAM_SIZE, items.filter((i) => !i.ok).map((i) => i.id), items.filter((i) => i.ok).map((i) => i.id));
-    backend.saveAttempt(uid, { quiz: quiz.id, level, score, total: EXAM_SIZE, pct, passed, seconds, timedOut, items }).catch(() => {});
+    backend.saveAttempt(uid, { quiz: quiz.id, level, score, total: EXAM_SIZE, pct, passed, seconds, timedOut, items }).catch((e) => stats.reportError('save_attempt', e));
 
     const keys = [];
     if (passed) keys.push(level === 'beginner' ? `quiz_pass:${quiz.id}` : level === 'intermediate' ? `quiz_pass_i:${quiz.id}` : `quiz_pass_a:${quiz.id}`);

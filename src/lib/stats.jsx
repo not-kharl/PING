@@ -79,8 +79,10 @@ export function StatsProvider({ children }) {
       try {
         await backend.saveStats(uid, next, { created: !hasDoc.current, dayChanged, challengeChanged });
         hasDoc.current = true;
-      } catch {
-        // offline or rejected by the rules: the local copy still shows the reward
+      } catch (e) {
+        // offline or rejected by the rules: the local copy still shows the reward.
+        // Tell the admin dashboard (a failed operation), without any private data.
+        backend.logActivity(uid, { type: 'error', meta: { where: 'save_stats', code: String(e?.code ?? 'unknown').slice(0, 40) } }).catch(() => {});
       }
     },
     [uid]
@@ -169,6 +171,14 @@ export function StatsProvider({ children }) {
     return true;
   }, [persist, uid]);
 
+  // Report a failed operation for the admin dashboard (never include personal data)
+  const reportError = useCallback(
+    (where, e) => {
+      if (uid) backend.logActivity(uid, { type: 'error', meta: { where, code: String(e?.code ?? e?.message ?? 'unknown').slice(0, 40) } }).catch(() => {});
+    },
+    [uid]
+  );
+
   // Record something that happened (shown to admins later). Small and anonymous of private data.
   const log = useCallback(
     (type, meta = {}) => {
@@ -178,7 +188,7 @@ export function StatsProvider({ children }) {
   );
 
   return (
-    <StatsContext.Provider value={{ stats, summary: summarize(stats), ready, award, log, completeChallenge }}>
+    <StatsContext.Provider value={{ stats, summary: summarize(stats), ready, award, log, completeChallenge, reportError }}>
       {children}
       <RewardToast toast={toast} />
     </StatsContext.Provider>

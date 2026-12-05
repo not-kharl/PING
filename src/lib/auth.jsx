@@ -141,6 +141,8 @@ export function AuthProvider({ children }) {
   };
 
   // ---- admin ----
+  // every admin action is written to the audit log
+  const audit = (action, target, meta = {}) => backend.writeAdminLog({ id: user.id, email: user.email }, { action, target, meta }).catch(() => {});
   const requireAdmin = () => (user?.role === 'admin' ? null : 'Only admins can do that.');
 
   const setUserActive = async (id, active) => {
@@ -148,6 +150,7 @@ export function AuthProvider({ children }) {
     if (denied) return denied;
     if (id === user.id) return "You can't deactivate your own account.";
     await backend.updateUser(id, { active });
+    audit(active ? 'user_activated' : 'user_deactivated', id);
     await refreshUsers();
     return null;
   };
@@ -156,6 +159,7 @@ export function AuthProvider({ children }) {
     const denied = requireAdmin();
     if (denied) return denied;
     await backend.updateUser(id, { section: section.trim() });
+    audit('section_changed', id, { section: section.trim() });
     await refreshUsers();
     return null;
   };
@@ -165,6 +169,7 @@ export function AuthProvider({ children }) {
     if (denied) return { error: denied };
     if (!isCloud && (!newPassword || newPassword.length < 6))
       return { error: 'New password must be at least 6 characters.' };
+    audit('password_reset', id);
     return backend.adminResetPassword(id, newPassword);
   };
 
@@ -173,6 +178,7 @@ export function AuthProvider({ children }) {
     if (denied) return denied;
     if (id === user.id) return "You can't delete your own account.";
     await backend.deleteUser(id);
+    audit('user_deleted', id);
     await refreshUsers();
     return null;
   };
