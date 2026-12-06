@@ -1,72 +1,76 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-    createContext,
-    createElement,
-    useCallback,
-    useContext,
-    useEffect,
-    useMemo,
-    useState,
-} from 'react';
 import { colorScheme } from 'nativewind';
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { Platform, useColorScheme } from 'react-native';
 
-// Light palette (unchanged). Screens keep importing this.
+// Light palette (Gold / Warm Orange theme)
 export const colors = {
-  black: '#0f0f10',
-  navyDark: '#14202e',
-  navy: '#1c2b3d',
-  orange: '#f4511e',
-  orangeSoft: '#ff7a4d',
-  bgLight: '#f4f4f4',
-  gray: '#e6e6e6',
+  black: '#141210',
+  navyDark: '#1c1814',
+  navy: '#2c2218',
+  orange: '#ea580c',
+  orangeSoft: '#f59e0b',
+  bgLight: '#fffbf5',
+  gray: '#efe6d8',
   white: '#ffffff',
-  text: '#1c2b3d',
-  muted: '#8a96a3',
+  text: '#2c2218',
+  muted: '#8c7d6b',
 };
 
 // Colors for places that set a color inline (headers, tab bar, page backgrounds)
 const UI = {
   light: {
-    bg: '#f4f4f4',
+    bg: '#fffbf5',
     surface: '#ffffff',
-    text: '#1c2b3d',
-    bar: '#0f0f10',
-    header: '#1c2b3d',
+    text: '#2c2218',
+    bar: '#141210',
+    header: '#2c2218',
   },
   dark: {
-    bg: '#161e29',
-    surface: '#1f2a39',
-    text: '#e3e9f2',
-    bar: '#0f151d',
-    header: '#2a4262',
+    bg: '#141210',
+    surface: '#1f1b16',
+    text: '#f5efe6',
+    bar: '#0d0c0a',
+    header: '#2a2118',
   },
 };
 
 // Dark replacements for the light colors used in StyleSheets
 const BG = {
-  '#ffffff': '#1f2a39', // cards
-  '#f4f4f4': '#161e29', // page / inset areas
-  '#e6e6e6': '#2f3b4e', // bars, chips
-  '#1c2b3d': '#2a4262', // navy buttons, heroes, avatars
-  '#14202e': '#0f1823', // canvas, panes
-  '#0f0f10': '#0f151d', // nav bar, footer
-  '#0f1925': '#0b121b',
+  '#ffffff': '#1f1b16', // cards
+  '#f4f4f4': '#141210', // page / inset areas
+  '#fffbf5': '#141210',
+  '#e6e6e6': '#332b22', // bars, chips
+  '#efe6d8': '#332b22',
+  '#1c2b3d': '#2a2118', // buttons, heroes, avatars
+  '#2c2218': '#2a2118',
+  '#14202e': '#110f0d', // canvas, panes
+  '#0f0f10': '#0d0c0a', // nav bar, footer
+  '#0f1925': '#0c0a09',
   '#e8f6ee': '#1b3a2b', // "correct" green tint
   '#fdecea': '#3d2327', // "wrong" red tint
-  '#0a0f14': '#eceff3', // terminal turns white in dark mode
+  '#0a0f14': '#f5efe6', // terminal turns light in dark mode
 };
 const FG = {
-  '#1c2b3d': '#e3e9f2', // text
+  '#1c2b3d': '#f5efe6', // text
+  '#2c2218': '#f5efe6',
   '#c62828': '#ff8a80', // errors
   '#2e9b57': '#4cc27f', // success green
-  '#7cfc9a': '#1a6b3c', // terminal text on the white terminal
-  '#fdfdfd': '#14202e', // terminal input text
+  '#7cfc9a': '#1a6b3c', // terminal text on the light terminal
+  '#fdfdfd': '#141210', // terminal input text
 };
 const BORDER = {
-  '#e6e6e6': '#2f3b4e',
+  '#e6e6e6': '#332b22',
+  '#efe6d8': '#332b22',
 };
-
 let currentMode = 'light';
 
 function adapt(style) {

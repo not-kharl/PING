@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EXPERIMENTS, experimentById } from '../data/labs';
+import { experimentById } from '../data/labs';
 import { useAuth } from '../lib/auth';
 import backend from '../lib/backend';
 import { defaultSession, promptFor, runCommand } from '../lib/cli';
@@ -10,7 +10,7 @@ import { addressesOf, newIfaces, pingCheck } from '../lib/network';
 import { firstFreePort, shortPort } from '../lib/ports';
 import { useStats } from '../lib/stats';
 import { useTheme } from '../theme';
-import { ProjectForm, ProjectsSheet, ExperimentsSheet } from './LabSheets';
+import { ExperimentsSheet, ProjectForm, ProjectsSheet } from './LabSheets';
 
 // Packet Tracer-style lab: device bar at the bottom, workspace on top,
 // tap a device to open its Config / CLI panel, animated packets on ping.
@@ -118,11 +118,9 @@ const DeviceNode = memo(function DeviceNode(props) {
           justifyContent: 'center',
           borderWidth: 3,
           borderColor: pending ? '#10b981' : selected ? '#fbbf24' : 'rgba(255,255,255,0.9)',
-          shadowColor: '#000',
-          shadowOpacity: 0.25,
-          shadowRadius: 6,
-          shadowOffset: { width: 0, height: 3 },
-          elevation: 3,
+                    ...(Platform.OS === 'web'
+            ? { shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } }
+            : {}),
         }}
       >
         <Ionicons name={m.icon} size={26} color="#fff" />
@@ -136,17 +134,23 @@ const DeviceNode = memo(function DeviceNode(props) {
 }, (a, b) => a.device === b.device && a.selected === b.selected && a.pending === b.pending && a.tool === b.tool);
 
 const Grid = memo(function Grid({ w, h, color }) {
-  const cols = Math.ceil(w / 28);
-  const rows = Math.ceil(h / 28);
+  const step = 48;
+  const cols = Math.ceil(w / step);
+  const rows = Math.ceil(h / step);
   return (
-    <>
+    <View
+      pointerEvents="none"
+      renderToHardwareTextureAndroid
+      shouldRasterizeIOS
+      style={{ position: 'absolute', left: 0, top: 0, width: w, height: h }}
+    >
       {Array.from({ length: cols }).map((_, i) => (
-        <View key={`v${i}`} pointerEvents="none" style={{ position: 'absolute', left: i * 28, top: 0, bottom: 0, width: 1, backgroundColor: color }} />
+        <View key={`v${i}`} style={{ position: 'absolute', left: i * step, top: 0, bottom: 0, width: 1, backgroundColor: color }} />
       ))}
       {Array.from({ length: rows }).map((_, i) => (
-        <View key={`h${i}`} pointerEvents="none" style={{ position: 'absolute', top: i * 28, left: 0, right: 0, height: 1, backgroundColor: color }} />
+        <View key={`h${i}`} style={{ position: 'absolute', top: i * step, left: 0, right: 0, height: 1, backgroundColor: color }} />
       ))}
-    </>
+    </View>
   );
 });
 
@@ -163,7 +167,7 @@ const LinkView = memo(function LinkView({ ax, ay, bx, by, up }) {
   );
 });
 
-function ToolBtn({ icon, label, active, color = '#6a5ae0', onPress, danger }) {
+function ToolBtn({ icon, label, active, color = '#ea580c', onPress, danger }) {
   return (
     <Pressable
       onPress={onPress}
@@ -214,7 +218,7 @@ function PortRow({ port, iface, onApply }) {
           <Field label="Subnet mask" value={mask} onChangeText={setMask} placeholder="255.255.255.0" keyboardType="numbers-and-punctuation" />
         </View>
       </View>
-      <Pressable onPress={() => onApply(port, ip, mask, up)} className="items-center rounded-xl bg-[#6a5ae0] py-2.5 active:opacity-80">
+      <Pressable onPress={() => onApply(port, ip, mask, up)} className="items-center rounded-xl bg-[#ea580c] py-2.5 active:opacity-80">
         <Text className="text-xs font-bold tracking-[1.5px] text-white">APPLY</Text>
       </Pressable>
     </View>
@@ -255,7 +259,7 @@ const DevicePanel = memo(function DevicePanel({ device, links, devices, tab, set
       <View className="mx-4 mb-2 flex-row rounded-xl bg-line p-1 dark:bg-line-dk">
         {['config', 'cli'].map((t) => (
           <Pressable key={t} onPress={() => setTab(t)} className={`flex-1 items-center rounded-lg py-2 ${tab === t ? 'bg-card dark:bg-card-dk' : ''}`}>
-            <Text className={`text-[13px] font-bold ${tab === t ? 'text-[#6a5ae0]' : 'text-muted'}`}>{t === 'config' ? 'Config' : 'CLI'}</Text>
+            <Text className={`text-[13px] font-bold ${tab === t ? 'text-[#ea580c]' : 'text-muted'}`}>{t === 'config' ? 'Config' : 'CLI'}</Text>
           </Pressable>
         ))}
       </View>
@@ -271,7 +275,7 @@ const DevicePanel = memo(function DevicePanel({ device, links, devices, tab, set
               <Field label="Default gateway (optional)" value={gw} onChangeText={setGw} placeholder="192.168.1.1" keyboardType="numbers-and-punctuation" />
               <Pressable
                 onPress={() => report(onApplyPc(device, ip, mask, gw), 'Settings applied.')}
-                className="mb-3 items-center rounded-xl bg-[#6a5ae0] py-3 active:opacity-80"
+                className="mb-3 items-center rounded-xl bg-[#ea580c] py-3 active:opacity-80"
               >
                 <Text className="text-[13px] font-bold tracking-[1.5px] text-white">APPLY</Text>
               </Pressable>
@@ -385,7 +389,7 @@ function HeaderBtn({ icon, onPress, disabled, dot, label }) {
 function ZoomBtn({ icon, onPress, label }) {
   return (
     <Pressable onPress={onPress} accessibilityLabel={label} className="h-10 w-10 items-center justify-center rounded-full bg-card/95 active:scale-90 dark:bg-card-dk/95" style={{ shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 4, elevation: 3 }}>
-      <Ionicons name={icon} size={19} color="#6a5ae0" />
+      <Ionicons name={icon} size={19} color="#ea580c" />
     </Pressable>
   );
 }
@@ -664,8 +668,18 @@ export default function PacketLab() {
       setDragging(false);
     }
   }, []);
+const cableRafRef = useRef(0);
+const cableDragRef = useRef(null);
 
-  const onCableDrag = useCallback((id, to) => setDrag({ from: id, to }), []);
+const onCableDrag = useCallback((id, to) => {
+  cableDragRef.current = { from: id, to };
+  if (!cableRafRef.current) {
+    cableRafRef.current = requestAnimationFrame(() => {
+      cableRafRef.current = 0;
+      if (cableDragRef.current) setDrag(cableDragRef.current);
+    });
+  }
+}, []);
   const tapProxy = useCallback((id) => tapRef.current?.(id), []);
   const cableEndProxy = useCallback((id, pt) => cableEndRef.current?.(id, pt), []);
 
@@ -867,7 +881,7 @@ export default function PacketLab() {
   cableEndRef.current = endCable;
 
   // ===================== experiments =====================
-  const stepFlags = useMemo(() => {
+   const stepFlags = useMemo(() => {
     if (!experiment.steps.length) return [];
     const ctx = { devices, links, pings };
     return experiment.steps.map((s) => {
@@ -877,7 +891,7 @@ export default function PacketLab() {
         return false;
       }
     });
-  }, [devices, links, pings, expId]);
+  }, [dragging ? null : devices, links, pings, expId]);
   const doneCount = stepFlags.filter(Boolean).length;
   const nextStep = experiment.steps[stepFlags.findIndex((f) => !f)];
 
@@ -1104,7 +1118,7 @@ export default function PacketLab() {
             if (!a || !b) return null;
             return <LinkView key={`${l.a}-${l.b}-${i}`} ax={a.x + SIZE / 2} ay={a.y + SIZE / 2} bx={b.x + SIZE / 2} by={b.y + SIZE / 2} up={linkUp(l)} />;
           })}
-          {drag && dragFrom && <Cable a={dragFrom} b={drag.to} color="#6a5ae0" thick={3} />}
+          {drag && dragFrom && <Cable a={dragFrom} b={drag.to} color="#ea580c" thick={3} />}
 
           {devices.map((d) => (
             <DeviceNode

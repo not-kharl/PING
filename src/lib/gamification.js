@@ -147,7 +147,7 @@ export const BADGES = [
   { id: 'streak_3', title: 'On a Roll', desc: '3-day learning streak', icon: 'flame', color: '#ef4444', test: (s) => s.bestStreak >= 3 },
   { id: 'streak_7', title: 'Unstoppable', desc: '7-day learning streak', icon: 'rocket', color: '#ec4899', test: (s) => s.bestStreak >= 7 },
   { id: 'level_3', title: 'Rising Star', desc: 'Reach level 3', icon: 'trending-up', color: '#14b8a6', test: (s) => s.level >= 3 },
-  { id: 'level_5', title: 'Network Pro', desc: 'Reach level 5', icon: 'ribbon', color: '#6a5ae0', test: (s) => s.level >= 5 },
+  { id: 'level_5', title: 'Network Pro', desc: 'Reach level 5', icon: 'ribbon', color: '#ea580c', test: (s) => s.level >= 5 },
   { id: 'experimenter', title: 'Experimenter', desc: 'Complete a lab experiment', icon: 'flask', color: '#0ea5e9', test: (s) => s.labExperiments >= 1 },
   { id: 'lab_master', title: 'Lab Master', desc: 'Complete all 3 experiments', icon: 'medal', color: '#f4511e', test: (s) => s.labExperiments >= 3 },
   { id: 'lab_rookie', title: 'Lab Rookie', desc: 'Send a successful ping', icon: 'paper-plane', color: '#0ea5e9', test: (s) => s.labPing },

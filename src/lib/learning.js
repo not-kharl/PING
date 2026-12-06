@@ -91,7 +91,7 @@ export function recommendations(data, isAdmin = false) {
   // 4) the next packet in order
   const np = nextPacket(data, isAdmin);
   if (np && !out.some((o) => o.route?.params?.id === np.id))
-    out.push({ key: `next-${np.id}`, icon: 'arrow-forward-circle', color: '#6a5ae0', title: `Next: ${np.title}`, reason: `Module ${np.module}, about ${np.minutes} min.`, route: packetRoute(np.id) });
+    out.push({ key: `next-${np.id}`, icon: 'arrow-forward-circle', color: '#ea580c', title: `Next: ${np.title}`, reason: `Module ${np.module}, about ${np.minutes} min.`, route: packetRoute(np.id) });
 
   return out.slice(0, 3);
 }

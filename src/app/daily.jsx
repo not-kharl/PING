@@ -95,7 +95,7 @@ export default function DailyChallenge() {
               <View className="w-full gap-3">
                 <GradientButton label="NEW SET" icon="refresh" onPress={again} />
                 <Pressable onPress={exit} className="items-center py-2">
-                  <Text className="text-sm font-bold text-[#6a5ae0]">Back to quizzes</Text>
+                  <Text className="text-sm font-bold text-[#ea580c]">Back to quizzes</Text>
                 </Pressable>
               </View>
             </View>
@@ -129,9 +129,9 @@ export default function DailyChallenge() {
                     key={i}
                     disabled={checked}
                     onPress={() => setPicked(i)}
-                    className={`mb-3 flex-row items-center gap-3 rounded-2xl border-2 p-4 active:scale-[0.98] ${ok ? 'border-emerald-500 bg-emerald-500/10' : bad ? 'border-red-500 bg-red-500/10' : on ? 'border-[#6a5ae0] bg-[#6a5ae0]/10' : 'border-line bg-card dark:border-line-dk dark:bg-card-dk'}`}
+                    className={`mb-3 flex-row items-center gap-3 rounded-2xl border-2 p-4 active:scale-[0.98] ${ok ? 'border-emerald-500 bg-emerald-500/10' : bad ? 'border-red-500 bg-red-500/10' : on ? 'border-[#6a5#ea580cae0] bg-[#6a#ea580c5ae0]/10' : 'border-line bg-card dark:border-line-dk dark:bg-card-dk'}`}
                   >
-                    <View className="h-8 w-8 items-center justify-center rounded-full" style={{ backgroundColor: ok ? '#10b981' : bad ? '#ef4444' : on ? '#6a5ae0' : '#f59e0b22' }}>
+                    <View className="h-8 w-8 items-center justify-center rounded-full" style={{ backgroundColor: ok ? '#10b981' : bad ? '#ef4444' : on ? '#ea580c' : '#f59e0b22' }}>
                       {ok || bad ? <Ionicons name={ok ? 'checkmark' : 'close'} size={18} color="#fff" /> : <Text className="text-[13px] font-extrabold" style={{ color: on ? '#fff' : '#f59e0b' }}>{q.type === 'tf' ? (i === 0 ? 'T' : 'F') : LETTERS[i]}</Text>}
                     </View>
                     <Text className="flex-1 text-[15px] leading-[22px] text-ink dark:text-ink-dk">{opt}</Text>

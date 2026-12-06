@@ -3,13 +3,13 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { GradientButton, GradientHeader, ProgressBar } from '../../components/ui';
+import { experimentById } from '../../data/labs';
 import { lessons } from '../../data/lessons';
 import { PACKET_IDS } from '../../data/packets';
 import { quizzes } from '../../data/quizzes';
 import { describeLog, getSnapshot, loadSnapshot, profileOf, timeAgo } from '../../lib/adminData';
 import { useAuth } from '../../lib/auth';
 import { LEVEL_INFO, LEVEL_ORDER } from '../../lib/exam';
-import { experimentById } from '../../data/labs';
 import { useTheme } from '../../theme';
 
 const Card = ({ children, className = '' }) => (
@@ -107,7 +107,7 @@ export default function AdminUser() {
               [p.sum.bestStreak, 'Best streak'],
             ].map(([v, l]) => (
               <View key={l} className="flex-1 items-center">
-                <Text className="text-[20px] font-extrabold text-[#6a5ae0]">{v}</Text>
+                <Text className="text-[20px] font-extrabold text-[#ea580c]">{v}</Text>
                 <Text className="text-[11px] text-muted">{l}</Text>
               </View>
             ))}
@@ -128,7 +128,7 @@ export default function AdminUser() {
         <Card>
           <Heading>Learning progress</Heading>
           <View className="mb-1 flex-row justify-between"><Text className="text-[13px] text-ink dark:text-ink-dk">Modules</Text><Text className="text-[13px] font-bold text-ink dark:text-ink-dk">{p.modules}/{lessons.length}</Text></View>
-          <ProgressBar value={(p.modules / lessons.length) * 100} color="#6a5ae0" height={7} />
+          <ProgressBar value={(p.modules / lessons.length) * 100} color="#ea580c" height={7} />
           <View className="mb-1 mt-3 flex-row justify-between"><Text className="text-[13px] text-ink dark:text-ink-dk">Packets</Text><Text className="text-[13px] font-bold text-ink dark:text-ink-dk">{p.packets}/{PACKET_IDS.length}</Text></View>
           <ProgressBar value={(p.packets / PACKET_IDS.length) * 100} color="#14b8a6" height={7} />
         </Card>
@@ -197,7 +197,7 @@ export default function AdminUser() {
             <Text className="mb-1 text-xs font-semibold text-muted">Section</Text>
             <View className="mb-4 flex-row gap-2">
               <TextInput value={section} onChangeText={setSection} placeholder={u.section || 'e.g. BSIT 3-7'} placeholderTextColor="#9aa4b2" autoCapitalize="characters" className="flex-1 rounded-xl border border-line bg-page px-3 py-2.5 text-[14px] text-ink dark:border-line-dk dark:bg-page-dk dark:text-ink-dk" />
-              <Pressable onPress={() => section.trim() && act(() => setUserSection(u.id, section), 'Section saved.')} className="items-center justify-center rounded-xl bg-[#6a5ae0] px-4 active:opacity-80">
+              <Pressable onPress={() => section.trim() && act(() => setUserSection(u.id, section), 'Section saved.')} className="items-center justify-center rounded-xl bg-[#ea580c] px-4 active:opacity-80">
                 <Text className="text-[12px] font-bold text-white">SAVE</Text>
               </Pressable>
             </View>

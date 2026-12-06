@@ -3,6 +3,7 @@ import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   EmailAuthProvider,
   createUserWithEmailAndPassword,
+  signOut as fbSignOut,
   getAuth,
   getReactNativePersistence,
   initializeAuth,
@@ -11,7 +12,6 @@ import {
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
-  signOut as fbSignOut,
   updatePassword,
 } from 'firebase/auth';
 import {
@@ -140,14 +140,14 @@ const cloud = {
       const data = {
         username: uname,
         name: form.name.trim(),
-        firstName: form.firstName,
-        middleInitial: form.middleInitial,
-        lastName: form.lastName,
-        studentNumber: form.studentNumber,
-        yearLevel: form.yearLevel,
+        firstName: form.firstName ?? '',
+        middleInitial: form.middleInitial ?? '',
+        lastName: form.lastName ?? '',
+        studentNumber: form.studentNumber ?? '',
+        yearLevel: form.yearLevel ?? '',
         email: form.email.trim(),
         role: 'student',
-        section: form.section,
+        section: form.section ?? '',
         active: true,
         createdAt: new Date().toISOString(),
       };

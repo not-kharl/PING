@@ -4,7 +4,7 @@ import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-nativ
 import { EXPERIMENTS, experimentById } from '../data/labs';
 import { GradientButton } from './ui';
 
-const BRAND = '#6a5ae0';
+const BRAND = '#ea580c';
 
 function Sheet({ visible, onClose, title, children }) {
   return (
@@ -71,7 +71,7 @@ export function ProjectsSheet({ visible, onClose, projects, loading, currentId, 
         <ScrollView showsVerticalScrollIndicator={false}>
           <Pressable onPress={() => setHistFor(null)} className="mb-3 flex-row items-center gap-1.5 self-start active:opacity-70">
             <Ionicons name="arrow-back" size={16} color={BRAND} />
-            <Text className="text-[13px] font-bold text-[#6a5ae0]">{hist.name}</Text>
+            <Text className="text-[13px] font-bold text-[#ea580c]">{hist.name}</Text>
           </Pressable>
           {(hist.versions ?? []).length === 0 && <Text className="text-sm text-muted">No older versions yet. Every time you save, a version is kept (the last 10).</Text>}
           {[...(hist.versions ?? [])].reverse().map((v, i) => (
@@ -102,7 +102,7 @@ export function ProjectsSheet({ visible, onClose, projects, loading, currentId, 
           {projects.map((p) => {
             const exp = experimentById(p.experiment);
             return (
-              <View key={p.id} className={`mb-3 rounded-3xl border bg-card p-4 dark:bg-card-dk ${p.id === currentId ? 'border-[#6a5ae0]' : 'border-line dark:border-line-dk'}`}>
+              <View key={p.id} className={`mb-3 rounded-3xl border bg-card p-4 dark:bg-card-dk ${p.id === currentId ? 'border-[#ea580c]' : 'border-line dark:border-line-dk'}`}>
                 <View className="flex-row items-start justify-between">
                   <View className="flex-1 pr-2">
                     <Text className="text-[16px] font-extrabold text-ink dark:text-ink-dk" numberOfLines={1}>{p.name}</Text>
@@ -162,7 +162,7 @@ export function ProjectForm({ visible, title, initialName = '', initialDesc = ''
           <View className="gap-3">
             <GradientButton label={busy ? 'SAVING...' : 'SAVE'} icon="save" disabled={busy} onPress={() => onConfirm(name.trim(), desc.trim())} />
             <Pressable onPress={onCancel} className="items-center py-2">
-              <Text className="text-sm font-bold text-[#6a5ae0]">Cancel</Text>
+              <Text className="text-sm font-bold text-[#ea580c]">Cancel</Text>
             </Pressable>
           </View>
         </View>
@@ -187,7 +187,7 @@ export function ExperimentsSheet({ visible, onClose, current, awarded, dirty, on
         {EXPERIMENTS.map((e) => {
           const done = e.awardKey && awarded?.[e.awardKey];
           return (
-            <Pressable key={e.id} onPress={() => go(e.id, () => onStart(e))} className={`mb-3 rounded-3xl border bg-card p-4 active:scale-[0.98] dark:bg-card-dk ${current === e.id ? 'border-[#6a5ae0]' : 'border-line dark:border-line-dk'}`}>
+            <Pressable key={e.id} onPress={() => go(e.id, () => onStart(e))} className={`mb-3 rounded-3xl border bg-card p-4 active:scale-[0.98] dark:bg-card-dk ${current === e.id ? 'border-[#ea580c]' : 'border-line dark:border-line-dk'}`}>
               <View className="flex-row items-center gap-3">
                 <View className="h-12 w-12 items-center justify-center rounded-2xl" style={{ backgroundColor: `${e.color}22` }}>
                   <Ionicons name={e.icon} size={24} color={e.color} />
@@ -210,7 +210,7 @@ export function ExperimentsSheet({ visible, onClose, current, awarded, dirty, on
           );
         })}
         <Pressable onPress={() => go('example', onExample)} className="mb-2 flex-row items-center gap-3 rounded-3xl border border-line bg-card p-4 active:scale-[0.98] dark:border-line-dk dark:bg-card-dk">
-          <View className="h-12 w-12 items-center justify-center rounded-2xl bg-[#6a5ae0]/15">
+          <View className="h-12 w-12 items-center justify-center rounded-2xl bg-[#ea580c]/15">
             <Ionicons name="flash" size={22} color={BRAND} />
           </View>
           <View className="flex-1">

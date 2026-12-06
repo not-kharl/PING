@@ -28,7 +28,7 @@ export const EXPERIMENTS = [
     id: 'sandbox',
     title: 'Free build',
     level: 'Open',
-    color: '#6a5ae0',
+    color: '#ea580c',
     icon: 'cube',
     xp: 0,
     summary: 'No goals. Build anything you like and try commands.',

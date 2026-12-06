@@ -29,12 +29,12 @@ export default function QuizzesTab() {
         <FadeIn>
           <View className="mb-4 flex-row rounded-3xl border border-line bg-card p-4 dark:border-line-dk dark:bg-card-dk">
             <View className="flex-1 items-center">
-              <Text className="text-[28px] font-extrabold text-[#6a5ae0]">{passed}/{quizzes.length}</Text>
+              <Text className="text-[28px] font-extrabold text-[#ea580c]">{passed}/{quizzes.length}</Text>
               <Text className="text-xs text-muted">Quizzes passed</Text>
             </View>
             <View className="w-px bg-line dark:bg-line-dk" />
             <View className="flex-1 items-center">
-              <Text className="text-[28px] font-extrabold text-[#6a5ae0]">{avg === null ? '--' : `${avg}%`}</Text>
+              <Text className="text-[28px] font-extrabold text-[#ea580c]">{avg === null ? '--' : `${avg}%`}</Text>
               <Text className="text-xs text-muted">Average best score</Text>
             </View>
           </View>

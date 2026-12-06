@@ -46,7 +46,7 @@ export default function Home() {
         subtitle="Ready to learn networking today?"
         right={
           <Pressable onPress={() => router.push('/profile')} className="h-12 w-12 items-center justify-center rounded-full bg-white active:scale-90">
-            <Text className="text-xl font-extrabold text-[#6a5ae0]">{first.charAt(0).toUpperCase()}</Text>
+            <Text className="text-xl font-extrabold text-[#ea580c]">{first.charAt(0).toUpperCase()}</Text>
           </Pressable>
         }
       />
@@ -62,7 +62,7 @@ export default function Home() {
               <Text className="mb-1.5 text-sm text-muted">modules and quizzes</Text>
             </View>
             <View className="mb-4 mt-3">
-              <ProgressBar value={percent} color="#6a5ae0" height={10} />
+              <ProgressBar value={percent} color="#ea580c" height={10} />
             </View>
             <LevelStrip />
             {next ? (

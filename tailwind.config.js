@@ -8,14 +8,14 @@ module.exports = {
     extend: {
       // Same palette as src/theme.js. Light values are the plain names;
       // dark values are used with the dark: prefix (e.g. bg-card dark:bg-card-dk).
-      colors: {
-        orange: { DEFAULT: '#f4511e', soft: '#ff7a4d' },
-        navy: { DEFAULT: '#1c2b3d', dark: '#14202e', dk: '#2a4262' },
-        ink: { DEFAULT: '#1c2b3d', dk: '#e3e9f2' },   // text
-        page: { DEFAULT: '#f4f4f4', dk: '#161e29' },  // screen background
-        card: { DEFAULT: '#ffffff', dk: '#1f2a39' },  // cards / inputs
-        line: { DEFAULT: '#e6e6e6', dk: '#2f3b4e' },  // borders, chips
-        muted: '#8a96a3',
+            colors: {
+        orange: { DEFAULT: '#ea580c', soft: '#f59e0b' },
+        navy: { DEFAULT: '#2c2218', dark: '#1c1814', dk: '#2a2118' },
+        ink: { DEFAULT: '#2c2218', dk: '#f5efe6' },   // text
+        page: { DEFAULT: '#fffbf5', dk: '#141210' },  // screen background
+        card: { DEFAULT: '#ffffff', dk: '#1f1b16' },  // cards / inputs
+        line: { DEFAULT: '#efe6d8', dk: '#332b22' },  // borders, chips
+        muted: '#8c7d6b',
         danger: { DEFAULT: '#c62828', dk: '#ff8a80' },
         ok: { DEFAULT: '#2e9b57', dk: '#4cc27f' },
       },

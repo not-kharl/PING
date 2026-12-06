@@ -8,8 +8,8 @@ import { FadeIn } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../theme';
 
-const BRAND = '#6a5ae0'; // accent used for icons, links and the gradient
-const GRAD = ['#6a5ae0', '#4f86f7'];
+const BRAND = '#ea580c'; // warm deep orange
+const GRAD = ['#f59e0b', '#ea580c']; // gold to warm orange gradient
 const MAX_W = 480;
 
 // ---------- small building blocks ----------
@@ -24,7 +24,7 @@ function Field({ icon, label, optional, right, error, ...input }) {
       </View>
       <View
         className={`flex-row items-center rounded-2xl border bg-page px-3.5 dark:bg-page-dk ${
-          focus ? 'border-[#6a5ae0]' : 'border-line dark:border-line-dk'
+          focus ? 'border-[#ea580c]' : 'border-line dark:border-line-dk'
         }`}
       >
         <TextInput
@@ -155,12 +155,12 @@ function VerifyView({ email }) {
           <Pressable onPress={resend} className="mt-6 items-center py-2" disabled={cool > 0}>
             <Text className="text-sm text-muted">
               Didn't get it?{' '}
-              <Text className={`font-bold ${cool > 0 ? 'text-muted' : 'text-[#6a5ae0]'}`}>{cool > 0 ? `Resend in ${cool}s` : 'Resend email'}</Text>
+              <Text className={`font-bold ${cool > 0 ? 'text-muted' : 'text-[#ea580c]'}`}>{cool > 0 ? `Resend in ${cool}s` : 'Resend email'}</Text>
             </Text>
           </Pressable>
           <Pressable onPress={cancelVerification} className="items-center py-2">
             <Text className="text-sm text-muted">
-              Wrong email? <Text className="font-bold text-[#6a5ae0]">Back</Text>
+              Wrong email? <Text className="font-bold text-[#ea580c]">Back</Text>
             </Text>
           </Pressable>
         </View>
@@ -295,7 +295,7 @@ export default function Login() {
                     <Pressable className="flex-row items-center gap-2" onPress={() => setRemember(!remember)}>
                       <View
                         className={`h-5 w-5 items-center justify-center rounded-md border-2 ${
-                          remember ? 'border-[#6a5ae0] bg-[#6a5ae0]' : 'border-muted'
+                          remember ? 'border-[#ea580c] bg-[#ea580c]' : 'border-muted'
                         }`}
                       >
                         {remember && <Ionicons name="checkmark" size={14} color="#fff" />}
@@ -303,7 +303,7 @@ export default function Login() {
                       <Text className="text-sm text-ink dark:text-ink-dk">Remember me</Text>
                     </Pressable>
                     <Pressable onPress={forgot} hitSlop={8}>
-                      <Text className="text-sm font-bold text-[#6a5ae0]">Forgot Password?</Text>
+                      <Text className="text-sm font-bold text-[#ea580c]">Forgot Password?</Text>
                     </Pressable>
                   </View>
                 </>
@@ -332,13 +332,11 @@ export default function Login() {
               <Pressable onPress={switchMode} className="mt-6 items-center py-2">
                 <Text className="text-sm text-muted">
                   {register ? 'Already have an account? ' : "Don't have an account? "}
-                  <Text className="font-bold text-[#6a5ae0]">{register ? 'Sign In' : 'Sign Up'}</Text>
+                  <Text className="font-bold text-[#ea580c]">{register ? 'Sign In' : 'Sign Up'}</Text>
                 </Text>
               </Pressable>
 
-              {!register && !isCloud && (
-                <Text className="mt-2 text-center text-xs text-muted">Demo admin: admin / admin123</Text>
-              )}
+              
             </View>
           </FadeIn>
         </View>

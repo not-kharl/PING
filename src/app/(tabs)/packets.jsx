@@ -34,13 +34,13 @@ export default function PacketsTab() {
             <View className="mb-2 flex-row items-end justify-between">
               <View>
                 <Text className="text-xs font-bold uppercase tracking-[2px] text-muted">Packets completed</Text>
-                <Text className="mt-1 text-[32px] font-extrabold leading-9 text-[#6a5ae0]">
+                <Text className="mt-1 text-[32px] font-extrabold leading-9 text-[#ea580c]">
                   {done}<Text className="text-lg text-muted">/{packets.length}</Text>
                 </Text>
               </View>
               <Text className="mb-1 text-sm text-muted">{done * 10} XP earned</Text>
             </View>
-            <ProgressBar value={pct} color="#6a5ae0" height={10} />
+            <ProgressBar value={pct} color="#ea580c" height={10} />
           </View>
         </FadeIn>
 

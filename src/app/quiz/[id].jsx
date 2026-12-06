@@ -168,8 +168,8 @@ export default function ExamScreen() {
   // ---------- helpers for the screens ----------
   const Message = ({ icon, title, text, button }) => (
     <View className="flex-1 items-center justify-center bg-page p-8 dark:bg-page-dk">
-      <View className="mb-4 h-20 w-20 items-center justify-center rounded-full bg-[#6a5ae0]/15">
-        <Ionicons name={icon} size={38} color="#6a5ae0" />
+      <View className="mb-4 h-20 w-20 items-center justify-center rounded-full bg-[#ea580c]/15">
+        <Ionicons name={icon} size={38} color="#ea580c" />
       </View>
       <Text className="text-xl font-extrabold text-ink dark:text-ink-dk">{title}</Text>
       {!!text && <Text className="mb-6 mt-2 text-center text-sm leading-5 text-muted">{text}</Text>}
@@ -290,7 +290,7 @@ export default function ExamScreen() {
                     </Text>
                     <Text className="text-xs text-muted">{new Date(h.createdAt).toLocaleString()}</Text>
                   </View>
-                  <Text className="text-xs font-semibold text-[#6a5ae0]">Review</Text>
+                  <Text className="text-xs font-semibold text-[#ea580c]">Review</Text>
                 </Pressable>
               ))}
             </>
@@ -339,7 +339,7 @@ export default function ExamScreen() {
                   <Pressable
                     key={x.id}
                     onPress={() => go(n)}
-                    className={`h-9 w-9 items-center justify-center rounded-xl border-2 ${cur ? 'border-[#6a5ae0]' : session.flags[x.id] ? 'border-amber-500' : 'border-transparent'} ${has ? 'bg-[#6a5ae0]' : 'bg-line dark:bg-line-dk'}`}
+                    className={`h-9 w-9 items-center justify-center rounded-xl border-2 ${cur ? 'border-[#ea580c]' : session.flags[x.id] ? 'border-amber-500' : 'border-transparent'} ${has ? 'bg-[#ea580c]' : 'bg-line dark:bg-line-dk'}`}
                   >
                     <Text className={`text-[13px] font-bold ${has ? 'text-white' : 'text-muted'}`}>{n + 1}</Text>
                   </Pressable>
@@ -376,9 +376,9 @@ export default function ExamScreen() {
                     <Pressable
                       key={i}
                       onPress={() => setAnswer(i)}
-                      className={`mb-3 flex-row items-center gap-3 rounded-2xl border-2 p-4 active:scale-[0.98] ${on ? 'border-[#6a5ae0] bg-[#6a5ae0]/10' : 'border-line bg-card dark:border-line-dk dark:bg-card-dk'}`}
+                      className={`mb-3 flex-row items-center gap-3 rounded-2xl border-2 p-4 active:scale-[0.98] ${on ? 'border-[#ea580c] bg-[#ea580c]/10' : 'border-line bg-card dark:border-line-dk dark:bg-card-dk'}`}
                     >
-                      <View className="h-8 w-8 items-center justify-center rounded-full" style={{ backgroundColor: on ? '#6a5ae0' : `${info.color}22` }}>
+                      <View className="h-8 w-8 items-center justify-center rounded-full" style={{ backgroundColor: on ? '#ea580c' : `${info.color}22` }}>
                         <Text className="text-[13px] font-extrabold" style={{ color: on ? '#fff' : info.color }}>{q.type === 'tf' ? (i === 0 ? 'T' : 'F') : LETTERS[i]}</Text>
                       </View>
                       <Text className="flex-1 text-[15px] leading-[22px] text-ink dark:text-ink-dk">{opt}</Text>
@@ -401,7 +401,7 @@ export default function ExamScreen() {
               </View>
             </View>
             <Pressable onPress={() => setConfirm(true)} className="mt-4 items-center py-2">
-              <Text className="text-sm font-bold text-[#6a5ae0]">Submit exam</Text>
+              <Text className="text-sm font-bold text-[#ea580c]">Submit exam</Text>
             </Pressable>
             <Pressable onPress={exit} className="items-center py-1">
               <Text className="text-xs text-muted">Leave for now (the timer keeps running)</Text>
@@ -421,7 +421,7 @@ export default function ExamScreen() {
               <View className="gap-3">
                 <GradientButton label="SUBMIT" icon="send" onPress={() => submit(false)} />
                 <Pressable onPress={() => setConfirm(false)} className="items-center py-2">
-                  <Text className="text-sm font-bold text-[#6a5ae0]">Keep working</Text>
+                  <Text className="text-sm font-bold text-[#ea580c]">Keep working</Text>
                 </Pressable>
               </View>
             </View>
@@ -462,9 +462,9 @@ export default function ExamScreen() {
                 {result.timedOut ? '  (time ran out)' : ''}
               </Text>
               {result.unlocksNext && (
-                <View className="mt-3 flex-row items-center gap-2 rounded-2xl bg-[#6a5ae0]/12 px-4 py-2.5">
-                  <Ionicons name="lock-open" size={16} color="#6a5ae0" />
-                  <Text className="text-[13px] font-bold text-[#6a5ae0]">{LEVEL_INFO[LEVEL_ORDER[LEVEL_ORDER.indexOf(result.level) + 1]].label} unlocked!</Text>
+                <View className="mt-3 flex-row items-center gap-2 rounded-2xl bg-[#ea580c]/12 px-4 py-2.5">
+                  <Ionicons name="lock-open" size={16} color="#ea580c" />
+                  <Text className="text-[13px] font-bold text-[#ea580c]">{LEVEL_INFO[LEVEL_ORDER[LEVEL_ORDER.indexOf(result.level) + 1]].label} unlocked!</Text>
                 </View>
               )}
             </Card>
@@ -478,8 +478,8 @@ export default function ExamScreen() {
                   You missed {missed.length} question{missed.length === 1 ? '' : 's'}.
                   {weakest ? ` Most were ${TYPE_LABEL[weakest[0]].toLowerCase()} questions.` : ''} Review the packets of Module {quiz.lessonId}, then try again. Missed questions come back in your next exam.
                 </Text>
-                <Pressable onPress={() => router.push({ pathname: '/lesson/[id]', params: { id: quiz.lessonId } })} className="self-start rounded-full bg-[#6a5ae0]/12 px-4 py-2 active:scale-95">
-                  <Text className="text-[13px] font-bold text-[#6a5ae0]">Review Module {quiz.lessonId}</Text>
+                <Pressable onPress={() => router.push({ pathname: '/lesson/[id]', params: { id: quiz.lessonId } })} className="self-start rounded-full bg-[#ea580c]/12 px-4 py-2 active:scale-95">
+                  <Text className="text-[13px] font-bold text-[#ea580c]">Review Module {quiz.lessonId}</Text>
                 </Pressable>
               </Card>
             </FadeIn>
@@ -489,7 +489,7 @@ export default function ExamScreen() {
             {labTodo && <GradientButton label="CONTINUE TO THE LAB" icon="construct" onPress={() => setStage('lab')} />}
             <GradientButton label="REVIEW ANSWERS" icon="list" onPress={() => { setReviewItems(result.items); setStage('review'); }} />
             <Pressable onPress={() => { setResult(null); setStage('intro'); }} className="items-center py-2">
-              <Text className="text-sm font-bold text-[#6a5ae0]">Back to difficulty choices</Text>
+              <Text className="text-sm font-bold text-[#ea580c]">Back to difficulty choices</Text>
             </Pressable>
           </View>
         </View>

@@ -25,7 +25,7 @@ const Heading = ({ children }) => (
 function Stat({ value, label }) {
   return (
     <View className="flex-1 items-center">
-      <Text className="text-[24px] font-extrabold text-[#6a5ae0]">{value}</Text>
+      <Text className="text-[24px] font-extrabold text-[#ea580c]">{value}</Text>
       <Text className="text-[11px] text-muted">{label}</Text>
     </View>
   );
@@ -47,7 +47,7 @@ export default function ProfileScreen() {
       <GradientHeader eyebrow="Account" title="Profile">
         <View className="mt-5 flex-row items-center gap-4">
           <View className="h-[72px] w-[72px] items-center justify-center rounded-3xl bg-white">
-            <Text className="text-[30px] font-extrabold text-[#6a5ae0]">{user.name.charAt(0).toUpperCase()}</Text>
+            <Text className="text-[30px] font-extrabold text-[#ea580c]">{user.name.charAt(0).toUpperCase()}</Text>
           </View>
           <View className="flex-1">
             <Text className="text-xl font-extrabold text-white" numberOfLines={2}>{user.name}</Text>

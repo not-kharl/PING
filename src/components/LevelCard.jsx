@@ -9,9 +9,9 @@ export function LevelStrip() {
   const { summary: s } = useStats();
   return (
     <View className="mb-4 flex-row items-center gap-2">
-      <View className="flex-row items-center gap-1.5 rounded-full bg-[#6a5ae0]/15 px-3 py-1.5">
+      <View className="flex-row items-center gap-1.5 rounded-full bg-[#ea580c]/15 px-3 py-1.5">
         <Ionicons name="flash" size={14} color={BRAND} />
-        <Text className="text-[12px] font-bold text-[#6a5ae0]">Level {s.level}</Text>
+        <Text className="text-[12px] font-bold text-[#ea580c]">Level {s.level}</Text>
       </View>
       <View className="rounded-full bg-line px-3 py-1.5 dark:bg-line-dk">
         <Text className="text-[12px] font-semibold text-muted">{s.xp} XP</Text>
@@ -34,7 +34,7 @@ export default function LevelCard() {
       <Text className="mb-3 text-xs font-bold uppercase tracking-[2px] text-muted">Level and rewards</Text>
 
       <View className="flex-row items-center gap-4">
-        <View className="h-[68px] w-[68px] items-center justify-center rounded-full border-[6px] border-[#6a5ae0]">
+        <View className="h-[68px] w-[68px] items-center justify-center rounded-full border-[6px] border-[#ea580c]">
           <Text className="text-[24px] font-extrabold text-ink dark:text-ink-dk">{s.level}</Text>
         </View>
         <View className="flex-1">

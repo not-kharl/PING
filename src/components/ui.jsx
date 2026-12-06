@@ -88,8 +88,8 @@ export const MODULE_STYLE = {
 export const styleFor = (id) => MODULE_STYLE[id] ?? MODULE_STYLE['1'];
 
 // Same blue-purple look as the sign in / sign up screens
-export const BRAND = '#6a5ae0';
-export const GRAD = ['#6a5ae0', '#4f86f7'];
+export const BRAND = '#ea580c';
+export const GRAD = ['#ea580c', '#f59e0b'];
 
 // Gradient top area for every main screen. Put a card with `-mt-7` right after it
 // so it overlaps the bottom edge (like the login form).

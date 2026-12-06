@@ -3,11 +3,11 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Platform, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { FadeIn, GradientButton, GradientHeader, ProgressBar } from '../../components/ui';
-import { useAuth } from '../../lib/auth';
 import {
   ADMIN_ACTIONS,
   LEVEL_INFO,
   classCsv,
+  dayKeyAgo,
   describeLog,
   getSnapshot,
   loadSnapshot,
@@ -18,8 +18,7 @@ import {
   suspicious,
   timeAgo,
 } from '../../lib/adminData';
-import { dayKeyAgo } from '../../lib/adminData';
-import { LEVEL_ORDER } from '../../lib/exam';
+import { useAuth } from '../../lib/auth';
 import { useTheme } from '../../theme';
 
 const TABS = [
@@ -39,7 +38,7 @@ const Card = ({ children, className = '' }) => (
   <View className={`mb-3 rounded-3xl border border-line bg-card p-5 dark:border-line-dk dark:bg-card-dk ${className}`}>{children}</View>
 );
 const Heading = ({ children }) => <Text className="mb-3 text-xs font-bold uppercase tracking-[2px] text-muted">{children}</Text>;
-const Tile = ({ value, label, color = '#6a5ae0' }) => (
+const Tile = ({ value, label, color = '#ea580c' }) => (
   <View className="mb-3 w-[48.5%] rounded-2xl border border-line bg-card p-4 dark:border-line-dk dark:bg-card-dk">
     <Text className="text-[26px] font-extrabold" style={{ color }}>{value}</Text>
     <Text className="text-xs text-muted">{label}</Text>
@@ -135,7 +134,7 @@ export default function AdminScreen() {
         <View className="mt-4 flex-row rounded-2xl bg-white/15 p-1">
           {TABS.map(([k, label]) => (
             <Pressable key={k} onPress={() => setTab(k)} className={`flex-1 items-center rounded-xl py-2 ${tab === k ? 'bg-white' : ''}`}>
-              <Text className={`text-[12px] font-bold ${tab === k ? 'text-[#6a5ae0]' : 'text-white'}`}>{label}</Text>
+              <Text className={`text-[12px] font-bold ${tab === k ? 'text-[#ea580c]' : 'text-white'}`}>{label}</Text>
             </Pressable>
           ))}
         </View>
@@ -248,7 +247,7 @@ export default function AdminScreen() {
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-3">
               {FILTERS.map(([k, label]) => (
-                <Pressable key={k} onPress={() => setFilter(k)} className={`mr-2 rounded-full px-4 py-2 ${filter === k ? 'bg-[#6a5ae0]' : 'bg-line dark:bg-line-dk'}`}>
+                <Pressable key={k} onPress={() => setFilter(k)} className={`mr-2 rounded-full px-4 py-2 ${filter === k ? 'bg-[#ea580c]' : 'bg-line dark:bg-line-dk'}`}>
                   <Text className={`text-[12px] font-bold ${filter === k ? 'text-white' : 'text-muted'}`}>{label}</Text>
                 </Pressable>
               ))}
@@ -258,8 +257,8 @@ export default function AdminScreen() {
             {shown.map((r) => (
               <Pressable key={r.user.id} onPress={() => router.push({ pathname: '/admin-user/[id]', params: { id: r.user.id } })} className={`mb-2.5 rounded-2xl border border-line bg-card p-4 active:scale-[0.98] dark:border-line-dk dark:bg-card-dk ${r.user.active ? '' : 'opacity-60'}`}>
                 <View className="flex-row items-center gap-3">
-                  <View className="h-11 w-11 items-center justify-center rounded-full bg-[#6a5ae0]/15">
-                    <Text className="text-[16px] font-extrabold text-[#6a5ae0]">{r.user.name.charAt(0).toUpperCase()}</Text>
+                  <View className="h-11 w-11 items-center justify-center rounded-full bg-[#ea580c]/15">
+                    <Text className="text-[16px] font-extrabold text-[#ea580c]">{r.user.name.charAt(0).toUpperCase()}</Text>
                   </View>
                   <View className="flex-1">
                     <Text className="text-[15px] font-bold text-ink dark:text-ink-dk" numberOfLines={1}>{r.user.name}</Text>
@@ -268,7 +267,7 @@ export default function AdminScreen() {
                   </View>
                   <View className="items-end">
                     {!r.user.active && <Text className="text-[10px] font-bold text-danger dark:text-danger-dk">DEACTIVATED</Text>}
-                    <Text className="text-[12px] font-bold text-[#6a5ae0]">Lv {r.level}</Text>
+                    <Text className="text-[12px] font-bold text-[#ea580c]">Lv {r.level}</Text>
                     <Text className="text-[11px] text-muted">{r.xp} XP</Text>
                   </View>
                 </View>
@@ -304,7 +303,7 @@ export default function AdminScreen() {
               {ov.byType.map(([type, n]) => (
                 <View key={type} className="mb-2 flex-row items-center gap-2">
                   <Text className="w-[110px] text-[12px] text-ink dark:text-ink-dk" numberOfLines={1}>{type.replace(/_/g, ' ')}</Text>
-                  <View className="flex-1"><ProgressBar value={(n / ov.byType[0][1]) * 100} color="#6a5ae0" height={6} /></View>
+                  <View className="flex-1"><ProgressBar value={(n / ov.byType[0][1]) * 100} color="#ea580c" height={6} /></View>
                   <Text className="w-8 text-right text-[12px] font-bold text-ink dark:text-ink-dk">{n}</Text>
                 </View>
               ))}

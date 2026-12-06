@@ -43,8 +43,8 @@ export default function PacketReader() {
 
   const Message = ({ icon, title, text, button }) => (
     <View className="flex-1 items-center justify-center bg-page p-8 dark:bg-page-dk">
-      <View className="mb-4 h-20 w-20 items-center justify-center rounded-full bg-[#6a5ae0]/15">
-        <Ionicons name={icon} size={38} color="#6a5ae0" />
+      <View className="mb-4 h-20 w-20 items-center justify-center rounded-full bg-[#ea580c]/15">
+        <Ionicons name={icon} size={38} color="#ea580c" />
       </View>
       <Text className="text-xl font-extrabold text-ink dark:text-ink-dk">{title}</Text>
       {!!text && <Text className="mb-6 mt-2 text-center text-sm leading-5 text-muted">{text}</Text>}
@@ -143,9 +143,9 @@ export default function PacketReader() {
                 {misses > 0 ? `  You needed ${misses + 1} tries on the check.` : '  First try!'}
               </Text>
               {result?.moduleDone && (
-                <View className="mt-4 flex-row items-center gap-2 rounded-2xl bg-[#6a5ae0]/12 px-4 py-3">
-                  <Ionicons name="ribbon" size={20} color="#6a5ae0" />
-                  <Text className="flex-1 text-[13px] font-bold text-[#6a5ae0]">Module {packet.module} completed! Its quiz and the next module are unlocked.</Text>
+                <View className="mt-4 flex-row items-center gap-2 rounded-2xl bg-[#ea580c]/12 px-4 py-3">
+                  <Ionicons name="ribbon" size={20} color="#ea580c" />
+                  <Text className="flex-1 text-[13px] font-bold text-[#ea580c]">Module {packet.module} completed! Its quiz and the next module are unlocked.</Text>
                 </View>
               )}
               <View className="mt-5 w-full gap-3">
@@ -154,7 +154,7 @@ export default function PacketReader() {
                   <GradientButton label={`TAKE QUIZ ${quiz.id}`} icon="help-circle" onPress={() => router.replace({ pathname: '/quiz/[id]', params: { id: quiz.id } })} />
                 )}
                 <Pressable onPress={() => router.replace({ pathname: '/lesson/[id]', params: { id: packet.module } })} className="items-center py-2">
-                  <Text className="text-sm font-bold text-[#6a5ae0]">Back to Module {packet.module}</Text>
+                  <Text className="text-sm font-bold text-[#ea580c]">Back to Module {packet.module}</Text>
                 </Pressable>
               </View>
             </View>
@@ -274,12 +274,12 @@ export default function PacketReader() {
             <FadeIn>
               <View className="mb-3 rounded-2xl border border-line bg-card p-4 dark:border-line-dk dark:bg-card-dk">
                 <View className="mb-1 flex-row items-center gap-2">
-                  <Ionicons name="school" size={16} color="#6a5ae0" />
-                  <Text className="text-[13px] font-extrabold text-[#6a5ae0]">Extra help</Text>
+                  <Ionicons name="school" size={16} color="#ea580c" />
+                  <Text className="text-[13px] font-extrabold text-[#ea580c]">Extra help</Text>
                 </View>
                 <Text className="mb-3 text-[14px] leading-5 text-ink dark:text-ink-dk">{check.extra}</Text>
-                <Pressable onPress={retryReading} className="self-start rounded-full bg-[#6a5ae0]/12 px-4 py-2 active:scale-95">
-                  <Text className="text-[13px] font-bold text-[#6a5ae0]">Read the cards again</Text>
+                <Pressable onPress={retryReading} className="self-start rounded-full bg-[#ea580c]/12 px-4 py-2 active:scale-95">
+                  <Text className="text-[13px] font-bold text-[#ea580c]">Read the cards again</Text>
                 </Pressable>
               </View>
             </FadeIn>
