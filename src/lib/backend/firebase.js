@@ -28,6 +28,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import { AppState, Platform } from 'react-native';
 import { firebaseConfig } from '../../config/firebaseConfig';
