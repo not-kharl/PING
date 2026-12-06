@@ -228,7 +228,7 @@ export default function Login() {
   if (pendingEmail) return <VerifyView email={pendingEmail} />;
 
   return (
-    <KeyboardAvoidingView className="flex-1 bg-page dark:bg-page-dk" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView className="flex-1 bg-page dark:bg-page-dk" behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView
         contentContainerStyle={{ flexGrow: 1, alignItems: 'center' }}
         keyboardShouldPersistTaps="handled"

@@ -107,7 +107,7 @@ const DeviceNode = memo(function DeviceNode(props) {
   const m = META[device.kind];
   const ip = device.kind === 'pc' ? device.ip : device.kind === 'router' ? addressesOf(device)[0]?.ip : '';
   return (
-    <View {...pan.panHandlers} style={{ position: 'absolute', left: device.x, top: device.y, width: SIZE, alignItems: 'center' }}>
+    <View {...pan.panHandlers} style={{ position: 'absolute', left: 0, top: 0, width: SIZE, alignItems: 'center', transform: [{ translateX: device.x }, { translateY: device.y }] }}>
       <View
         style={{
           width: SIZE,
@@ -134,7 +134,7 @@ const DeviceNode = memo(function DeviceNode(props) {
 }, (a, b) => a.device === b.device && a.selected === b.selected && a.pending === b.pending && a.tool === b.tool);
 
 const Grid = memo(function Grid({ w, h, color }) {
-  const step = 48;
+  const step = 64;
   const cols = Math.ceil(w / step);
   const rows = Math.ceil(h / step);
   return (
@@ -1259,43 +1259,49 @@ const onCableDrag = useCallback((id, to) => {
         </ScrollView>
       </View>
 
-      {/* Sheets */}
-      <ProjectsSheet
-        visible={sheet === 'projects'}
-        onClose={() => setSheet(null)}
-        projects={projects}
-        loading={loadingP}
-        currentId={proj.id}
-        dirty={dirty}
-        error={projErr}
-        onOpen={openProject}
-        onNew={() => loadWorkspace({ devices: [], links: [], counters: { pc: 0, switch: 0, router: 0 } }, { note: 'New project. Add devices from the bar below.' })}
-        onSaveAs={() => setForm({ mode: 'saveas' })}
-        onDuplicate={duplicateProject}
-        onRename={(p) => setForm({ mode: 'rename', project: p })}
-        onDelete={deleteProject}
-        onRestoreVersion={restoreVersion}
-      />
-      <ExperimentsSheet
-        visible={sheet === 'experiments'}
-        onClose={() => setSheet(null)}
-        current={expId}
-        awarded={stats.stats.awarded}
-        dirty={dirty}
-        onStart={startExperiment}
-        onExample={loadExample}
-      />
-      <ProjectForm
-        key={form ? `${form.mode}-${form.project?.id ?? 'new'}` : 'none'}
-        visible={!!form}
-        title={form?.mode === 'rename' ? 'Rename project' : form?.mode === 'saveas' ? 'Save as a new project' : 'Save project'}
-        initialName={form?.mode === 'rename' ? form.project.name : form?.mode === 'saveas' ? `${proj.name || 'Project'} copy`.slice(0, 60) : proj.name}
-        initialDesc={form?.mode === 'rename' ? form.project.description : proj.description}
-        busy={saving}
-        error={formErr}
-        onCancel={() => { setForm(null); setFormErr(''); }}
-        onConfirm={onFormConfirm}
-      />
+            {/* Sheets */}
+      {sheet === 'projects' && (
+        <ProjectsSheet
+          visible
+          onClose={() => setSheet(null)}
+          projects={projects}
+          loading={loadingP}
+          currentId={proj.id}
+          dirty={dirty}
+          error={projErr}
+          onOpen={openProject}
+          onNew={() => loadWorkspace({ devices: [], links: [], counters: { pc: 0, switch: 0, router: 0 } }, { note: 'New project. Add devices from the bar below.' })}
+          onSaveAs={() => setForm({ mode: 'saveas' })}
+          onDuplicate={duplicateProject}
+          onRename={(p) => setForm({ mode: 'rename', project: p })}
+          onDelete={deleteProject}
+          onRestoreVersion={restoreVersion}
+        />
+      )}
+      {sheet === 'experiments' && (
+        <ExperimentsSheet
+          visible
+          onClose={() => setSheet(null)}
+          current={expId}
+          awarded={stats.stats.awarded}
+          dirty={dirty}
+          onStart={startExperiment}
+          onExample={loadExample}
+        />
+      )}
+      {!!form && (
+        <ProjectForm
+          key={`${form.mode}-${form.project?.id ?? 'new'}`}
+          visible
+          title={form.mode === 'rename' ? 'Rename project' : form.mode === 'saveas' ? 'Save as a new project' : 'Save project'}
+          initialName={form.mode === 'rename' ? form.project.name : form.mode === 'saveas' ? `${proj.name || 'Project'} copy`.slice(0, 60) : proj.name}
+          initialDesc={form.mode === 'rename' ? form.project.description : proj.description}
+          busy={saving}
+          error={formErr}
+          onCancel={() => { setForm(null); setFormErr(''); }}
+          onConfirm={onFormConfirm}
+        />
+      )}
     </View>
   );
 }

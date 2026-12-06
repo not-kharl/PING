@@ -29,7 +29,7 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { firebaseConfig } from '../../config/firebaseConfig';
 import { ATTEMPT_LIMIT, attemptStatus, nextAttemptCounts } from '../exam';
 
@@ -80,20 +80,109 @@ async function profileOf(uid) {
   return snap.exists() ? toUser(uid, snap.data()) : null;
 }
 
+// ---------- offline cache & auto-sync queue ----------
+const CACHE_KEY = {
+  profile: (uid) => `ping.cache.profile.${uid}`,
+  progress: (uid) => `ping.cache.progress.${uid}`,
+  stats: (uid) => `ping.cache.stats.${uid}`,
+  projects: (uid) => `ping.cache.projects.${uid}`,
+  queue: 'ping.offlineQueue',
+};
+
+const readJson = async (key, fallback = null) => {
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+const writeJson = async (key, val) => {
+  try {
+    await AsyncStorage.setItem(key, JSON.stringify(val));
+  } catch {}
+};
+
+async function enqueue(item) {
+  const q = await readJson(CACHE_KEY.queue, []);
+  // keep only the latest progress/stats snapshot per user so the queue stays small
+  const filtered =
+    item.type === 'progress' || item.type === 'stats'
+      ? q.filter((x) => !(x.type === item.type && x.id === item.id))
+      : q;
+  filtered.push(item);
+  await writeJson(CACHE_KEY.queue, filtered);
+}
+
+let flushing = false;
+async function flushQueue() {
+  if (flushing || !auth.currentUser) return;
+  flushing = true;
+  try {
+    const q = await readJson(CACHE_KEY.queue, []);
+    if (!q.length) return;
+    const remaining = [];
+    for (let i = 0; i < q.length; i++) {
+      const item = q[i];
+      try {
+        if (item.type === 'progress') {
+          await setDoc(doc(db, 'learningProgress', item.id), item.data);
+        } else if (item.type === 'stats') {
+          await cloud.saveStats(item.id, item.data, item.opts, true);
+        } else if (item.type === 'activity') {
+          await addDoc(collection(db, 'activityLogs'), {
+            uid: item.id,
+            type: String(item.entry.type).slice(0, 40),
+            meta: item.entry.meta ?? {},
+            createdAt: serverTimestamp(),
+          });
+        }
+      } catch {
+        remaining.push(...q.slice(i));
+        break;
+      }
+    }
+    await writeJson(CACHE_KEY.queue, remaining);
+  } finally {
+    flushing = false;
+  }
+}
+
+// Auto-sync when app returns to foreground (mobile) or browser regains connection (web)
+AppState.addEventListener('change', (state) => {
+  if (state === 'active') flushQueue();
+});
+if (Platform.OS === 'web' && typeof window !== 'undefined') {
+  window.addEventListener('online', () => flushQueue());
+}
+
 const cloud = {
   mode: 'cloud',
 
-  async init() {
-    // wait for Firebase to restore a saved session
+    async init() {
     await auth.authStateReady?.();
     const cu = auth.currentUser;
     if (!cu) return { user: null, users: [] };
-    const me = await profileOf(cu.uid).catch(() => null);
-    if (!me || !me.active || (!cu.emailVerified && me.role !== 'admin')) {
-      await fbSignOut(auth);
+
+    try {
+      const me = await profileOf(cu.uid);
+      if (!me || !me.active || (!cu.emailVerified && me.role !== 'admin')) {
+        await fbSignOut(auth);
+        await AsyncStorage.removeItem(CACHE_KEY.profile(cu.uid)).catch(() => {});
+        return { user: null, users: [] };
+      }
+      await writeJson(CACHE_KEY.profile(cu.uid), me);
+      flushQueue(); // sync any offline work in the background
+      return { user: me, users: me.role === 'admin' ? await this.listUsers().catch(() => [me]) : [me] };
+    } catch {
+      // Offline / network error: stay logged in using cached profile
+      const cached = await readJson(CACHE_KEY.profile(cu.uid));
+      if (cached && cached.active && (cu.emailVerified || cached.role === 'admin')) {
+        return { user: cached, users: [cached] };
+      }
       return { user: null, users: [] };
     }
-    return { user: me, users: me.role === 'admin' ? await this.listUsers() : [me] };
   },
 
   async listUsers() {
@@ -185,7 +274,9 @@ const cloud = {
     await fbSignOut(auth).catch(() => {});
   },
 
-  async signOut() {
+    async signOut() {
+    const uid = auth.currentUser?.uid;
+    if (uid) await AsyncStorage.removeItem(CACHE_KEY.profile(uid)).catch(() => {});
     await fbSignOut(auth);
   },
 
@@ -238,11 +329,25 @@ const cloud = {
   },
 
   async loadProgress(id) {
-    const snap = await getDoc(doc(db, 'learningProgress', id));
-    return snap.exists() ? snap.data() : null;
+    try {
+      const snap = await getDoc(doc(db, 'learningProgress', id));
+      const data = snap.exists() ? snap.data() : null;
+      if (data) await writeJson(CACHE_KEY.progress(id), data);
+      flushQueue();
+      return data;
+    } catch {
+      return readJson(CACHE_KEY.progress(id), null);
+    }
   },
   async saveProgress(id, data) {
-    await setDoc(doc(db, 'learningProgress', id), { ...data, updatedAt: new Date().toISOString() });
+    const payload = { ...data, updatedAt: new Date().toISOString() };
+    await writeJson(CACHE_KEY.progress(id), payload);
+    try {
+      await setDoc(doc(db, 'learningProgress', id), payload);
+      flushQueue();
+    } catch {
+      await enqueue({ type: 'progress', id, data: payload });
+    }
   },
   // ---- admin dashboard: read everything once, and keep an audit trail ----
   async adminLoadAll() {
@@ -279,14 +384,20 @@ const cloud = {
   },
 
   // ---- lab projects (collection "labProjects") ----
-  async listProjects(uid) {
-    const snap = await getDocs(query(collection(db, 'labProjects'), where('uid', '==', uid)));
-    return snap.docs
-      .map((d) => {
-        const x = d.data();
-        return { id: d.id, ...x, createdRaw: x.createdAt, createdAt: x.createdAt?.toMillis?.() ?? 0, updatedAt: x.updatedAt?.toMillis?.() ?? 0 };
-      })
-      .sort((a, b) => b.updatedAt - a.updatedAt);
+    async listProjects(uid) {
+    try {
+      const snap = await getDocs(query(collection(db, 'labProjects'), where('uid', '==', uid)));
+      const list = snap.docs
+        .map((d) => {
+          const x = d.data();
+          return { id: d.id, ...x, createdRaw: x.createdAt, createdAt: x.createdAt?.toMillis?.() ?? 0, updatedAt: x.updatedAt?.toMillis?.() ?? 0 };
+        })
+        .sort((a, b) => b.updatedAt - a.updatedAt);
+      await writeJson(CACHE_KEY.projects(uid), list);
+      return list;
+    } catch {
+      return readJson(CACHE_KEY.projects(uid), []);
+    }
   },
   async saveProject(uid, p) {
     const base = {
@@ -375,12 +486,19 @@ const cloud = {
   },
 
   // ---- gamification stats (collection "achievements") + activity log ----
-  async loadStats(id) {
-    const snap = await getDoc(doc(db, 'achievements', id));
-    return snap.exists() ? snap.data() : null;
+    async loadStats(id) {
+    try {
+      const snap = await getDoc(doc(db, 'achievements', id));
+      const data = snap.exists() ? snap.data() : null;
+      if (data) await writeJson(CACHE_KEY.stats(id), data);
+      return data;
+    } catch {
+      return readJson(CACHE_KEY.stats(id), null);
+    }
   },
-  // dayStamp only changes when a new active day is counted (the rules check this)
-  async saveStats(id, data, { created = false, dayChanged = false, challengeChanged = false } = {}) {
+  async saveStats(id, data, opts = {}, isReplay = false) {
+    const { created = false, dayChanged = false, challengeChanged = false } = opts;
+    await writeJson(CACHE_KEY.stats(id), data);
     const payload = {
       awarded: data.awarded,
       badges: data.badges,
@@ -394,23 +512,25 @@ const cloud = {
       challengeStamp: challengeChanged ? serverTimestamp() : created ? null : data.challengeStamp ?? null,
       updatedAt: serverTimestamp(),
     };
-    await setDoc(doc(db, 'achievements', id), payload);
-  },
-  async loadAllStats() {
-    const snap = await getDocs(collection(db, 'achievements'));
-    const out = {};
-    snap.docs.forEach((d) => (out[d.id] = d.data()));
-    return out;
+    try {
+      await setDoc(doc(db, 'achievements', id), payload);
+    } catch (e) {
+      if (isReplay) throw e;
+      await enqueue({ type: 'stats', id, data, opts });
+    }
   },
   async logActivity(id, entry) {
-    await addDoc(collection(db, 'activityLogs'), {
-      uid: id,
-      type: String(entry.type).slice(0, 40),
-      meta: entry.meta ?? {},
-      createdAt: serverTimestamp(),
-    });
+    try {
+      await addDoc(collection(db, 'activityLogs'), {
+        uid: id,
+        type: String(entry.type).slice(0, 40),
+        meta: entry.meta ?? {},
+        createdAt: serverTimestamp(),
+      });
+    } catch {
+      await enqueue({ type: 'activity', id, entry });
+    }
   },
-
   async loadAllProgress() {
     const snap = await getDocs(collection(db, 'learningProgress'));
     const out = {};
