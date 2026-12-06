@@ -20,10 +20,14 @@ const TAB = {
   admin: ['shield-checkmark', 'shield-checkmark-outline', 'Admin'],
 };
 
+const STUDENT_ONLY = ['playground', 'index', 'quizzes', 'packets'];
+
 // Our own tab bar: icons are drawn directly, so they can never come out empty
 function TabBar({ state, descriptors, navigation }) {
   const insets = useSafeAreaInsets();
   const { dark } = useTheme();
+  const { user } = useAuth();
+  const isAdmin = user?.role?.trim().toLowerCase() === 'admin';
   const idle = dark ? '#8a96a3' : '#7b8794';
 
   return (
@@ -32,8 +36,8 @@ function TabBar({ state, descriptors, navigation }) {
       style={{ paddingBottom: Math.max(insets.bottom, 8), paddingTop: 8 }}
     >
       {state.routes.map((route, i) => {
-        const { options } = descriptors[route.key];
-        if (options.href === null) return null; // hidden (admin tab for students)
+        if (isAdmin && STUDENT_ONLY.includes(route.name)) return null;
+        if (!isAdmin && route.name === 'admin') return null;
         const focused = state.index === i;
         const [on, off, label] = TAB[route.name] ?? ['ellipse', 'ellipse-outline', route.name];
         return (
@@ -42,7 +46,6 @@ function TabBar({ state, descriptors, navigation }) {
             accessibilityRole="button"
             accessibilityState={focused ? { selected: true } : {}}
             onPress={() => {
-              // `navigation` can be missing in some versions, so fall back to the route's own navigation
               const nav = navigation ?? descriptors[route.key]?.navigation;
               const e = nav?.emit?.({ type: 'tabPress', target: route.key, canPreventDefault: true });
               if (focused || e?.defaultPrevented) return;
@@ -69,10 +72,14 @@ function TabBar({ state, descriptors, navigation }) {
 
 export default function TabsLayout() {
   const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const isAdmin = user?.role?.trim().toLowerCase() === 'admin';
 
   return (
-    <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false }}>
+    <Tabs
+      key={isAdmin ? 'admin' : 'student'}
+      tabBar={(props) => <TabBar {...props} />}
+      screenOptions={{ headerShown: false }}
+    >
       {/* learning tabs are for students only */}
       <Tabs.Screen name="playground" options={{ title: 'Lab', href: isAdmin ? null : undefined }} />
       <Tabs.Screen name="index" options={{ title: 'Modules', href: isAdmin ? null : undefined }} />

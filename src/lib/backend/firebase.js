@@ -82,6 +82,7 @@ async function profileOf(uid) {
 
 // ---------- offline cache & auto-sync queue ----------
 const CACHE_KEY = {
+  lastUser: 'ping.cache.lastUser',
   profile: (uid) => `ping.cache.profile.${uid}`,
   progress: (uid) => `ping.cache.progress.${uid}`,
   stats: (uid) => `ping.cache.stats.${uid}`,
@@ -161,29 +162,35 @@ const cloud = {
   mode: 'cloud',
 
     async init() {
-    await auth.authStateReady?.();
-    const cu = auth.currentUser;
-    if (!cu) return { user: null, users: [] };
+  await auth.authStateReady?.();
+  const cu = auth.currentUser;
+  if (!cu) {
+    const last = await readJson(CACHE_KEY.lastUser);
+    return last ? { user: last, users: [last] } : { user: null, users: [] };
+  }
 
-    try {
-      const me = await profileOf(cu.uid);
-      if (!me || !me.active || (!cu.emailVerified && me.role !== 'admin')) {
-        await fbSignOut(auth);
-        await AsyncStorage.removeItem(CACHE_KEY.profile(cu.uid)).catch(() => {});
-        return { user: null, users: [] };
-      }
-      await writeJson(CACHE_KEY.profile(cu.uid), me);
-      flushQueue(); // sync any offline work in the background
-      return { user: me, users: me.role === 'admin' ? await this.listUsers().catch(() => [me]) : [me] };
-    } catch {
-      // Offline / network error: stay logged in using cached profile
-      const cached = await readJson(CACHE_KEY.profile(cu.uid));
-      if (cached && cached.active && (cu.emailVerified || cached.role === 'admin')) {
-        return { user: cached, users: [cached] };
-      }
+  try {
+    const me = await Promise.race([
+      profileOf(cu.uid),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000)),
+    ]);
+    if (!me || !me.active || (!cu.emailVerified && me.role !== 'admin')) {
+      await fbSignOut(auth);
+      await AsyncStorage.multiRemove([CACHE_KEY.profile(cu.uid), CACHE_KEY.lastUser]).catch(() => {});
       return { user: null, users: [] };
     }
-  },
+    await writeJson(CACHE_KEY.profile(cu.uid), me);
+    await writeJson(CACHE_KEY.lastUser, me);
+    flushQueue();
+    return { user: me, users: me.role === 'admin' ? await this.listUsers().catch(() => [me]) : [me] };
+  } catch {
+    const cached = (await readJson(CACHE_KEY.profile(cu.uid))) ?? (await readJson(CACHE_KEY.lastUser));
+    if (cached && cached.active && (cu.emailVerified || cached.role === 'admin')) {
+      return { user: cached, users: [cached] };
+    }
+    return { user: null, users: [] };
+  }
+},
 
   async listUsers() {
     const snap = await getDocs(collection(db, 'users'));
@@ -214,7 +221,10 @@ const cloud = {
       // remember the login for the admin dashboard (best effort, never blocks signing in)
       updateDoc(doc(db, 'users', cred.user.uid), { lastLogin: serverTimestamp() }).catch(() => {});
       this.logActivity(cred.user.uid, { type: 'login', meta: {} }).catch(() => {});
-      return { user: me };
+    await writeJson(CACHE_KEY.profile(cred.user.uid), me);
+    await writeJson(CACHE_KEY.lastUser, me);
+    flushQueue();
+    return { user: me };
     } catch (e) {
       return { error: friendly(e) };
     }
@@ -275,10 +285,10 @@ const cloud = {
   },
 
     async signOut() {
-    const uid = auth.currentUser?.uid;
-    if (uid) await AsyncStorage.removeItem(CACHE_KEY.profile(uid)).catch(() => {});
-    await fbSignOut(auth);
-  },
+  const uid = auth.currentUser?.uid;
+  await AsyncStorage.multiRemove([CACHE_KEY.lastUser, ...(uid ? [CACHE_KEY.profile(uid)] : [])]).catch(() => {});
+  await fbSignOut(auth);
+},
 
   async updateUser(id, patch) {
     const allowed = ['name', 'email', 'section', 'active'];
